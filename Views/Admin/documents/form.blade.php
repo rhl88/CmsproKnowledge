@@ -61,8 +61,10 @@
             <div class="layui-input-block">
                 <div class="status-line">
                     {{ $document->status_label }} · 片段 {{ (int) $document->chunk_count }} 个 · 字符 {{ (int) $document->char_count }} 个
-                    @if($document->error_message !== '')
+                    @if($document->status === 'failed')
                         <div class="err">失败原因：{{ $document->error_message }}</div>
+                    @elseif($document->status === 'keyword')
+                        <div>关键词说明：{{ $document->error_message }}</div>
                     @endif
                 </div>
             </div>

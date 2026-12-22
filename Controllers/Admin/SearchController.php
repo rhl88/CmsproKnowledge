@@ -71,10 +71,17 @@ class SearchController
             $options['rerank'] = filter_var($request->input('rerank'), FILTER_VALIDATE_BOOLEAN);
         }
 
+        $mode = (string) $request->input('mode', KnowledgeSearchService::MODE_AUTO);
+        if (! in_array($mode, [KnowledgeSearchService::MODE_AUTO, KnowledgeSearchService::MODE_KEYWORD], true)) {
+            $mode = KnowledgeSearchService::MODE_AUTO;
+        }
+        $options['mode'] = $mode;
+
         try {
             $result = $this->searchService->search($query, $kbIds, $options);
+            $message = $result['mode'] === 'keyword' ? '检索完成（关键词模式）' : '检索完成';
 
-            return $this->ok($result, '检索完成');
+            return $this->ok($result, $message);
         } catch (\InvalidArgumentException $e) {
             return $this->fail($e->getMessage());
         } catch (\Throwable $e) {

@@ -41,6 +41,8 @@ class KnowledgeDocument extends BaseModel
 
     public const STATUS_READY = 'ready';
 
+    public const STATUS_KEYWORD = 'keyword';
+
     public const STATUS_FAILED = 'failed';
 
     public const SOURCE_LABELS = [
@@ -51,6 +53,7 @@ class KnowledgeDocument extends BaseModel
     public const STATUS_LABELS = [
         self::STATUS_PENDING => '待索引',
         self::STATUS_READY => '已索引',
+        self::STATUS_KEYWORD => '关键词模式',
         self::STATUS_FAILED => '索引失败',
     ];
 

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.0.0 |
+| 应用版本 | 1.1.0 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-22 |
 
@@ -44,7 +44,9 @@ app/Apps/CmsproKnowledge
 ### 与 AI 基座的关系
 
 - 知识库应用不直接读写 `app_cmspro_aibase_vectors` 之外的向量存储，所有索引/检索通过 `VectorGateway` 调用 `App\Apps\CmsproAibase\Services\RagService`。
-- `manifest.json` 将 `cmspro.aibase` 声明为可选依赖（`optional_app_ids`），未安装 AI 基座时应用仍可安装、后台页面可打开，但文档索引会标记失败并提示原因。
+- 无可用向量模型时文档保存为「关键词模式」（`keyword`）而非失败，原文仍可被关键词检索命中。
+- `VectorGateway::available()` 为 true 但 `ingest()` 抛异常时（向量服务故障），文档标记为「索引失败」（`failed`）并写入 `error_message`，便于暴露异常。
+- 检索时：`mode=auto` 且网关可用 → 向量检索；网关不可用或向量检索抛异常 → 自动降级关键词检索并返回 `fallback_reason`；`mode=keyword` → 始终关键词检索。
 - 向量数据归属：`collection = 知识库.collection`，`consumer = cmspro.knowledge`，`biz_type = knowledge_document`，`biz_id = 文档 ID`，`document_key = kbdoc_xxx#序号`。
 
 ## 二、对外检索接口（供其它应用复用）
@@ -60,6 +62,7 @@ $result = cmspro_knowledge_search(
         'min_score' => 0.0, // 0-1
         'rerank' => true,   // 不传则读取应用设置「结果重排」
         'max_context_chars' => 6000,
+        'mode' => 'auto',   // auto(默认)：向量优先，不可用/异常时降级关键词；keyword：仅关键词
     ]
 );
 
@@ -67,21 +70,35 @@ $result = cmspro_knowledge_search(
 //   'items' => [
 //     ['content' => '...', 'title' => '...', 'score' => 0.92, 'kb_id' => 1, 'kb_name' => '...',
 //      'document_id' => 12, 'biz_type' => 'knowledge_document', 'biz_id' => 12,
-//      'metadata' => [], 'document_status' => 'ready'],
+//      'metadata' => [], 'document_status' => 'ready', 'match_type' => 'vector'],
 //   ],
 //   'context' => "[片段1] 标题\n内容...",
 //   'count' => 1,
 //   'took_ms' => 35,
+//   'mode' => 'vector',          // vector / keyword / none（无启用知识库）
+//   'fallback_reason' => '',     // 降级原因；正常向量检索为空字符串
+//   'keyword_terms' => [],       // 关键词模式实际使用的词项
 // ];
 ```
 
 异常处理约定：
 
 - `InvalidArgumentException`：查询为空等参数问题。
-- `RuntimeException`：AI 基座不可用或向量检索调用失败，消息可直接展示给管理员。
-- 调用方应使用 `try/catch` 包裹并准备降级逻辑（如仅使用原始问题调用语言模型）。
+- 正常检索不会再因为缺少向量模型而抛异常，会自动降级为关键词检索（看 `mode` 与 `fallback_reason` 即可判断）。
+- 查询异常（如数据库故障）仍会抛出，调用方应使用 `try/catch` 包裹并准备最终降级（如仅用原始问题调用语言模型）。
 
-### 2. 服务注入
+### 2. 让纯文本大模型“用上”向量检索（工具调用机制）
+
+普通对话模型本身不能直接计算向量，但可以通过 **Function Calling（工具调用）** 使用向量能力：
+
+1. 在知识库应用暴露一个工具（如 `knowledge_search(query, kb_ids)`），底层调用 `KnowledgeSearchService::search()`。
+2. 对话请求把工具描述与参数 schema 一起发给模型；模型判断需要查资料时返回工具调用指令。
+3. 应用执行检索，把返回的 `items` / `context` 作为工具结果回传模型，模型基于资料生成最终回答。
+4. CMSPRO 的 AI 基座已提供 `Ai::for($consumer, $scene)->tools($input, $tools, $executor, $options)` 与 `streamTools()`（内部走 `AiManager::tools()`），可直接复用；`CmsproAibase\Services\RagService` 亦提供 `search()` / `buildContext()`。
+
+这样即使对话模型是纯文本模型，也能“按需调用”向量检索；若所用模型不支持工具调用，则退回到“应用侧先检索、再把 context 拼进系统提示词”的预检索方案（与下方公众号助手接入建议一致）。两种方案都不要求对话模型本身具备向量能力。
+
+### 3. 服务注入
 
 ```php
 use App\Apps\CmsproKnowledge\Services\KnowledgeSearchService;
@@ -89,7 +106,7 @@ use App\Apps\CmsproKnowledge\Services\KnowledgeSearchService;
 $result = app(KnowledgeSearchService::class)->search($question, [$kbId], ['limit' => 5]);
 ```
 
-### 3. 公众号助手接入建议（尚未实施）
+### 4. 公众号助手接入建议（尚未实施）
 
 1. 在公众号助手设置中增加「绑定知识库」配置（多选或单选知识库 ID）。
 2. 在 `MessageService::resolveReply()` 命中 AI 回复分支前，调用 `cmspro_knowledge_search()`。
@@ -138,3 +155,4 @@ php artisan test app/Apps/CmsproKnowledge/Tests
 | 版本 | 日期 | 变更说明 |
 | --- | --- | --- |
 | 1.0.0 | 2026-12-22 | 首个版本：知识库管理、文档管理与上传、向量索引/重建、多知识库检索测试、应用设置、权限与对外助手函数 |
+| 1.1.0 | 2026-12-22 | 无向量模型可用：无 Embedding 时文档进入「关键词模式」，检索自动降级为关键词匹配并返回降级说明；检索接口新增 `mode` 参数；补充工具调用机制扩展说明；补齐 README |

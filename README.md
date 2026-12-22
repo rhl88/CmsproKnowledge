@@ -1,0 +1,67 @@
+# AI知识库 应用文档
+
+> 应用ID：`cmspro.knowledge` | 文档版本：1.1.0 | 应用版本：1.1.0 | 依赖：PHP ≥ 8.3, CmsPro ≥ 5.0.0（可选：AI基座 `cmspro.aibase`）
+
+- 官方地址：https://www.cmspro.cn/apps/cmspro.knowledge
+- 本应用是 CmsPro v5 通用知识检索底座，基于 CMSPRO 运行，请先安装 [CMSPRO](https://www.cmspro.cn/help/2)
+
+## 1. 应用概述
+
+AI 知识库用于统一管理可检索资料，并为公众号助手等其它应用提供检索服务：
+
+- **知识库与文档管理**：知识库增删改查、启停、计数统计；文档手动录入与文本文件上传（`txt / md / markdown / csv / json`，≤5MB），支持编辑、重建索引、删除
+- **向量检索（优先）**：复用 AI 基座的 `RagService` 完成切分、向量化与余弦检索，支持指定 Embedding 模型、结果重排、最低相似度与召回数量
+- **无向量模型也能用（关键词降级）**：未安装 AI 基座或未配置 Embedding 模型时，文档自动保存为「关键词模式」；检索自动降级为标题 + 正文关键词匹配并返回降级说明，也支持显式选择「仅关键词检索」
+- **检索测试**：选择单个或全部启用的知识库，查看命中片段、分数、匹配词与拼装好的上下文预览
+- **对外复用**：全局助手函数 `cmspro_knowledge_search()` 与 `KnowledgeSearchService`，返回统一结构（`items / context / count / took_ms / mode / fallback_reason / keyword_terms`）
+- **权限与设置**：后台菜单 4 项、权限码 12 项，配置组 1 个（向量模型、结果重排、切片长度、片段重叠、召回数量）
+
+## 2. 应用截图
+
+> 截图来源：官方应用页 `https://www.cmspro.cn/apps/cmspro.knowledge`（当前尚未上架，暂无截图）。
+
+## 3. 目录结构
+
+```
+CmsproKnowledge/
+├── Config/retrieval.php                 # 默认配置（向量模型、重排、切片、召回）
+├── Controllers/Admin/                    # 后台页面与 JSON 接口控制器
+│   ├── Concerns/AdminApi.php             # 统一响应、权限、分页工具
+│   ├── KnowledgeBaseController.php
+│   ├── KnowledgeDocumentController.php
+│   ├── SearchController.php
+│   └── SettingController.php
+├── Http/Middleware/ForceJsonResponse.php
+├── Migrations/                           # 建表迁移（幂等，app_cmspro_knowledge_ 前缀）
+├── Models/
+│   ├── KnowledgeBase.php
+│   └── KnowledgeDocument.php
+├── Routes/
+│   ├── admin.php                         # 后台页面路由
+│   └── admin_api.php                     # 后台 JSON 接口路由
+├── Services/
+│   ├── VectorGateway.php                 # AI 基座 RagService 适配网关
+│   ├── ModelCatalog.php                  # 读取 AI 基座可用向量/重排模型
+│   ├── KnowledgeBaseService.php          # 知识库 CRUD、计数刷新
+│   ├── KnowledgeDocumentService.php      # 文档 CRUD、文件解析、索引/重建
+│   └── KnowledgeSearchService.php        # 向量检索 + 关键词降级检索、上下文拼装
+├── Tests/                                # 应用功能测试（导出包排除）
+├── Views/Admin/                          # 独立后台页面（Layui + Pear）
+│   ├── bases/ documents/ search/ settings/
+│   └── partials/
+├── doc/                                  # 三类应用文档
+├── Install.php                           # 安装/升级/卸载与配置同步
+├── ServiceProvider.php                   # 路由、视图、配置、helpers 注册
+├── helpers.php                           # 全局助手函数
+├── manifest.json                         # 应用元数据唯一声明源
+├── .exportignore                         # 导出排除规则
+└── icon.svg                              # 应用图标
+```
+
+## 4. 应用文档
+
+| 文档 | 说明 |
+|------|------|
+| [CmsPro-AI知识库-特性清单.md](doc/CmsPro-AI知识库-特性清单.md) | 功能清单、双模式检索说明、数据表与版本边界 |
+| [CmsPro-AI知识库-使用指南.md](doc/CmsPro-AI知识库-使用指南.md) | 安装、配置、操作流程、接口一览与常见问题 |
+| [CmsPro-AI知识库-扩展指南.md](doc/CmsPro-AI知识库-扩展指南.md) | 对外接口、大模型工具调用接入、扩展方向与测试约定 |

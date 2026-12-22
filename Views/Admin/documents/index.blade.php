@@ -48,6 +48,7 @@
                         <select name="status">
                             <option value="">全部状态</option>
                             <option value="ready">已索引</option>
+                            <option value="keyword">关键词模式</option>
                             <option value="pending">待索引</option>
                             <option value="failed">索引失败</option>
                         </select>
@@ -173,11 +174,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             { field: 'status', title: '状态', width: 100, align: 'center', templet: function (d) {
                 var map = {
                     ready: '<span class="layui-badge layui-bg-green">已索引</span>',
+                    keyword: '<span class="layui-badge layui-bg-orange">关键词模式</span>',
                     pending: '<span class="layui-badge layui-bg-orange">待索引</span>',
                     failed: '<span class="layui-badge">索引失败</span>'
                 };
                 var html = map[d.status] || '<span class="layui-badge layui-bg-gray">未知</span>';
-                if (d.status === 'failed' && d.error_message) {
+                if (d.status !== 'ready' && d.error_message) {
                     html = '<span title="' + escapeHtml(d.error_message) + '">' + html + '</span>';
                 }
                 return html;

@@ -229,7 +229,7 @@ class KnowledgeDocumentService
 
         $reason = $this->gateway->unavailableReason();
         if ($reason !== '' || ! $this->gateway->available()) {
-            return $this->markFailed($doc, $reason !== '' ? $reason : 'AI 基座向量能力不可用', (int) $base->id);
+            return $this->markKeyword($doc, $reason !== '' ? $reason : '未配置可用向量模型', (int) $base->id);
         }
 
         $doc->status = KnowledgeDocument::STATUS_PENDING;
@@ -283,6 +283,24 @@ class KnowledgeDocumentService
 
             return $this->markFailed($doc, $e->getMessage(), (int) $base->id);
         }
+    }
+
+    /**
+     * 未配置向量模型：文档进入关键词模式，原文可直接被关键词检索命中
+     */
+    protected function markKeyword(KnowledgeDocument $doc, string $message, int $kbId): KnowledgeDocument
+    {
+        $doc->status = KnowledgeDocument::STATUS_KEYWORD;
+        $doc->chunk_count = 0;
+        $doc->error_message = mb_substr(trim($message) !== '' ? trim($message) : '未配置可用向量模型，已启用关键词检索', 0, 500);
+        $doc->last_index_at = now();
+        $doc->save();
+
+        if ($kbId > 0) {
+            $this->baseService->refreshCounters($kbId);
+        }
+
+        return $doc->refresh();
     }
 
     protected function markFailed(KnowledgeDocument $doc, string $message, int $kbId): KnowledgeDocument

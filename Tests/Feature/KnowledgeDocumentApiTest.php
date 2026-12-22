@@ -67,7 +67,7 @@ class KnowledgeDocumentApiTest extends KnowledgeTestCase
             ->assertJsonPath('data.content', '自签收之日起 7 天内支持无理由退换货。');
     }
 
-    public function test_AI基座不可用时保存文档并标记索引失败_恢复后可重新索引(): void
+    public function test_AI基座不可用时保存文档进入关键词模式_恢复后可重新索引(): void
     {
         $this->actingAdmin();
         $base = $this->createBase();
@@ -83,13 +83,21 @@ class KnowledgeDocumentApiTest extends KnowledgeTestCase
 
         $response->assertOk()
             ->assertJsonPath('code', 0)
-            ->assertJsonPath('data.status', 'failed');
+            ->assertJsonPath('data.status', 'keyword')
+            ->assertJsonPath('data.status_label', '关键词模式');
 
-        $this->assertStringContainsString('索引失败', (string) $response->json('message'));
+        $this->assertStringContainsString('关键词检索', (string) $response->json('message'));
         $docId = (int) $response->json('data.id');
         $this->assertStringContainsString('向量模型', (string) KnowledgeDocument::findOrFail($docId)->error_message);
-        $this->assertSame(0, (int) $base->refresh()->document_count);
+        $this->assertSame(1, (int) $base->refresh()->document_count);
+        $this->assertSame(0, (int) $base->chunk_count);
         $this->assertCount(0, $this->gateway->ingested);
+
+        // 关键词模式下应能直接检索命中
+        $keywordResult = cmspro_knowledge_search('重新索引', [$base->id]);
+        $this->assertSame('keyword', $keywordResult['mode']);
+        $this->assertSame(1, $keywordResult['count']);
+        $this->assertSame('待索引文档', $keywordResult['items'][0]['title']);
 
         // 恢复 AI 基座后重新索引
         $this->gateway->available = true;

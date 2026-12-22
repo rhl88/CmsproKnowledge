@@ -35,7 +35,7 @@
     <div class="layui-card search-notice">
         <div class="layui-card-body">
             <i class="layui-icon layui-icon-tips"></i>
-            <span>{{ $aiReason }}</span>
+            <span>{{ $aiReason }} 自动模式将自动降级为关键词检索，仍可查询已保存的文档内容。</span>
         </div>
     </div>
     @endif
@@ -43,6 +43,15 @@
     <div class="layui-card">
         <div class="layui-card-body">
             <form class="layui-form" lay-filter="searchForm" onsubmit="return false;">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">检索方式<i class="layui-icon layui-icon-tips field-tips" data-tips="自动：优先向量检索，缺少向量模型或向量调用失败时自动降级为关键词检索；关键词：直接按标题与正文关键词匹配，不依赖向量模型"></i></label>
+                    <div class="layui-input-block">
+                        <select name="mode">
+                            <option value="auto">自动（优先向量，缺失时关键词）</option>
+                            <option value="keyword">仅关键词检索</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="layui-form-item">
                     <label class="layui-form-label">知识库<i class="layui-icon layui-icon-tips field-tips" data-tips="选择一个知识库进行检索；未选择「全部启用知识库」时会逐个知识库召回后合并结果"></i></label>
                     <div class="layui-input-block">
@@ -133,15 +142,22 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
     function renderResult(data) {
         var items = data && Array.isArray(data.items) ? data.items : [];
-        var html = '';
+        var modeLabel = data && data.mode === 'vector' ? '向量检索' : (data && data.mode === 'keyword' ? '关键词检索' : '未执行检索');
+        var metaHtml = '<div class="result-meta">检索方式：' + modeLabel + ' · 命中 ' + Number(data && data.count || 0) + ' 个片段，耗时 ' + Number(data && data.took_ms || 0) + ' ms';
+        if (data && data.fallback_reason) {
+            metaHtml += '<br>降级说明：' + escapeHtml(data.fallback_reason);
+        }
+        if (data && Array.isArray(data.keyword_terms) && data.keyword_terms.length) {
+            metaHtml += '<br>匹配词：' + escapeHtml(data.keyword_terms.join('、'));
+        }
+        metaHtml += '</div>';
+        var html = metaHtml;
 
         if (!items.length) {
-            html = '<div class="empty-box"><i class="layui-icon layui-icon-template-1"></i>没有命中任何知识片段，可尝试调整问题、降低最低相似度或先为知识库添加文档</div>';
+            html += '<div class="empty-box"><i class="layui-icon layui-icon-template-1"></i>没有命中任何知识片段，可尝试调整问题、降低最低相似度或先为知识库添加文档</div>';
             $('#resultArea').html(html);
             return;
         }
-
-        html += '<div class="result-meta">命中 ' + Number(data.count || 0) + ' 个片段，耗时 ' + Number(data.took_ms || 0) + ' ms</div>';
 
         items.forEach(function (item, index) {
             html += '<div class="result-item">';
@@ -169,10 +185,12 @@ layui.use(['form', 'layer', 'jquery'], function () {
         }
 
         var kbId = parseInt($('select[name="kb_id"]').val(), 10) || 0;
+        var searchMode = $('select[name="mode"]').val() || 'auto';
         var payload = {
             query: query,
             kb_ids: kbId ? [kbId] : [],
-            limit: DEFAULT_LIMIT
+            limit: DEFAULT_LIMIT,
+            mode: searchMode
         };
 
         var $btn = $(this);

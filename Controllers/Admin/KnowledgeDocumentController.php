@@ -251,6 +251,10 @@ class KnowledgeDocumentController
             return '文档已保存并完成索引，共 ' . (int) $doc->chunk_count . ' 个片段';
         }
 
+        if ($doc->status === KnowledgeDocument::STATUS_KEYWORD) {
+            return '文档已保存，未配置向量模型，已启用关键词检索';
+        }
+
         return '文档已保存，但索引失败：' . ($doc->error_message !== '' ? $doc->error_message : '未知原因');
     }
 }

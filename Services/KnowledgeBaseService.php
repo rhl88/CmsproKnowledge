@@ -140,7 +140,7 @@ class KnowledgeBaseService
         }
 
         $base->document_count = KnowledgeDocument::where('kb_id', $kbId)
-            ->where('status', KnowledgeDocument::STATUS_READY)
+            ->whereIn('status', [KnowledgeDocument::STATUS_READY, KnowledgeDocument::STATUS_KEYWORD])
             ->count();
         $base->chunk_count = (int) KnowledgeDocument::where('kb_id', $kbId)
             ->where('status', KnowledgeDocument::STATUS_READY)

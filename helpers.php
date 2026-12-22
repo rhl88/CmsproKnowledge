@@ -46,8 +46,8 @@ if (! function_exists('cmspro_knowledge_search')) {
      * 供其它应用复用的知识库检索快捷入口
      *
      * @param array<int,int> $kbIds 指定知识库 ID；为空则检索全部启用知识库
-     * @param array<string,mixed> $options limit / min_score / rerank / max_context_chars
-     * @return array{items:array<int,array<string,mixed>>,context:string,count:int,took_ms:int}
+     * @param array<string,mixed> $options limit / min_score / rerank / max_context_chars / mode(auto|keyword)
+     * @return array{items:array<int,array<string,mixed>>,context:string,count:int,took_ms:int,mode:string,fallback_reason:string,keyword_terms:array<int,string>}
      */
     function cmspro_knowledge_search(string $query, array $kbIds = [], array $options = []): array
     {

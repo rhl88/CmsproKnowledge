@@ -31,7 +31,7 @@
     <div class="layui-card kb-notice">
         <div class="layui-card-body">
             <i class="layui-icon layui-icon-tips"></i>
-            <span>{{ $aiReason }}</span>
+            <span>{{ $aiReason }} 当前知识库将以关键词模式工作：文档仍可保存并通过关键词检索命中，配置向量模型后可重建索引切换为语义检索。</span>
         </div>
     </div>
     @endif
