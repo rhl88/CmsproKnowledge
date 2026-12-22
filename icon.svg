@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-labelledby="kbIconTitle kbIconDesc">
+  <title id="kbIconTitle">AI知识库</title>
+  <desc id="kbIconDesc">蓝紫色圆角底板上的展开书本、神经网络节点与检索星芒</desc>
+  <defs>
+    <linearGradient id="kbBgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#748BFF"/>
+      <stop offset="0.52" stop-color="#4B5CF6"/>
+      <stop offset="1" stop-color="#2F3AC9"/>
+    </linearGradient>
+    <radialGradient id="kbGloss" cx="0.5" cy="0" r="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="0.65" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="kbPageGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9ECFF"/>
+    </linearGradient>
+    <linearGradient id="kbPageShade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D7DCFF"/>
+      <stop offset="1" stop-color="#C2CAFF"/>
+    </linearGradient>
+    <filter id="kbShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1E247A" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <!-- 圆角底板 -->
+  <rect x="6" y="6" width="108" height="108" rx="26" fill="url(#kbBgGrad)"/>
+  <rect x="6" y="6" width="108" height="108" rx="26" fill="url(#kbGloss)"/>
+  <rect x="7.5" y="7.5" width="105" height="105" rx="24.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5"/>
+
+  <!-- 展开的书本 -->
+  <g filter="url(#kbShadow)">
+    <path d="M24 39 C34 34 45 34 56 39 L60 42 L60 88 C51 83 40 82 29 86 C25.8 87 24 85 24 82 Z" fill="url(#kbPageGrad)"/>
+    <path d="M96 39 C86 34 75 34 64 39 L60 42 L60 88 C69 83 80 82 91 86 C94.2 87 96 85 96 82 Z" fill="url(#kbPageGrad)"/>
+    <path d="M60 42 L60 88 C55 84 48 82 41 82 L41 44.5 C47 43 54 44 60 47 Z" fill="url(#kbPageShade)" opacity="0.55"/>
+    <path d="M58 42 L58 86" stroke="#AEB8FF" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- 书页文字线 -->
+  <g stroke="#6F7BF5" stroke-width="2.2" stroke-linecap="round" opacity="0.72">
+    <line x1="31" y1="48" x2="48" y2="47"/>
+    <line x1="31" y1="56" x2="49" y2="55"/>
+    <line x1="31" y1="64" x2="45" y2="63"/>
+    <line x1="72" y1="47" x2="89" y2="48"/>
+    <line x1="71" y1="55" x2="89" y2="56"/>
+    <line x1="75" y1="63" x2="89" y2="64"/>
+  </g>
+
+  <!-- 知识节点网络 -->
+  <g>
+    <path d="M70 74 L79 68 L88 75 L79 82 Z" fill="none" stroke="#8EE8FF" stroke-width="1.8" stroke-linejoin="round" opacity="0.9"/>
+    <path d="M79 68 L79 60 M79 82 L79 86 M70 74 L64 70 M88 75 L93 71" stroke="#8EE8FF" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+    <circle cx="79" cy="59" r="3" fill="#8EE8FF"/>
+    <circle cx="64" cy="70" r="2.4" fill="#8EE8FF"/>
+    <circle cx="93" cy="71" r="2.4" fill="#8EE8FF"/>
+    <circle cx="79" cy="74" r="4.2" fill="#FFFFFF"/>
+    <circle cx="79" cy="74" r="2" fill="#4B5CF6"/>
+  </g>
+
+  <!-- 检索星芒 -->
+  <g transform="translate(92 28)">
+    <path d="M0 -8 L2.1 -2.1 L8 0 L2.1 2.1 L0 8 L-2.1 2.1 L-8 0 L-2.1 -2.1 Z" fill="#FFD66B"/>
+    <circle cx="0" cy="0" r="1.6" fill="#FFFFFF"/>
+  </g>
+
+  <!-- 底部高光 -->
+  <path d="M18 98 C36 106 84 106 102 98" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2" stroke-linecap="round"/>
+</svg>

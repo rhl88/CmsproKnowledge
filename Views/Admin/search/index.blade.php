@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>检索测试</title>
+    <link rel="stylesheet" href="{{ asset('CmsProUi/component/pear/css/pear.css') }}">
+    <link rel="stylesheet" href="{{ asset('CmsProUi/font-awesome/4.7.0/css/font-awesome.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    <style>
+        .search-notice { margin-bottom: 15px; }
+        .search-notice .layui-card-body { display: flex; align-items: flex-start; gap: 10px; padding: 12px 15px; color: #5f5f5f; }
+        .search-notice i { font-size: 18px; color: #ffb800; margin-top: 2px; }
+        .result-meta { color: #5f5f5f; font-size: 13px; margin-bottom: 10px; line-height: 1.8; }
+        .result-item { border: 1px solid #e6e6e6; border-radius: 4px; padding: 12px 15px; margin-bottom: 12px; background: #fff; }
+        .result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+        .result-title { font-weight: 600; color: #000; }
+        .result-tags { color: #5f5f5f; font-size: 13px; white-space: nowrap; }
+        .result-score { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: #f5f5f5; color: #1e9fff; font-size: 12px; }
+        .result-content { color: #5f5f5f; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
+        .context-box { background: #f5f5f5; border: 1px solid #e6e6e6; border-radius: 4px; padding: 12px 15px; color: #5f5f5f; line-height: 1.8; white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow-y: auto; margin: 0; font-family: inherit; font-size: 13px; }
+        .empty-box { padding: 40px 0; text-align: center; color: #5f5f5f; }
+        .empty-box i { display: block; font-size: 48px; margin-bottom: 10px; color: #5f5f5f; }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+        }
+    </style>
+    @include('cmspro.knowledge::Admin.partials.permission-script')
+</head>
+<body>
+<div class="pear-container">
+    @if(! $aiAvailable && $aiReason !== '')
+    <div class="layui-card search-notice">
+        <div class="layui-card-body">
+            <i class="layui-icon layui-icon-tips"></i>
+            <span>{{ $aiReason }}</span>
+        </div>
+    </div>
+    @endif
+
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <form class="layui-form" lay-filter="searchForm" onsubmit="return false;">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">知识库<i class="layui-icon layui-icon-tips field-tips" data-tips="选择一个知识库进行检索；未选择「全部启用知识库」时会逐个知识库召回后合并结果"></i></label>
+                    <div class="layui-input-block">
+                        <select name="kb_id" lay-search>
+                            <option value="">全部启用知识库</option>
+                            @foreach($bases as $base)
+                                <option value="{{ $base['id'] }}">{{ $base['name'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">问题<i class="layui-icon layui-icon-tips field-tips" data-tips="输入自然语言问题或关键词，系统会按向量相似度（以及可选的重排设置）返回最相关的片段"></i></label>
+                    <div class="layui-input-block">
+                        <textarea name="query" placeholder="例如：公众号自动回复的素材从哪里来？" class="layui-textarea" style="min-height: 90px;" maxlength="1000"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item" style="margin-bottom: 0;">
+                    <div class="layui-input-block">
+                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="searchBtn">
+                            <i class="layui-icon layui-icon-search"></i> 开始检索
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <div id="resultArea">
+                <div class="empty-box">
+                    <i class="layui-icon layui-icon-search"></i>
+                    输入问题并点击「开始检索」，这里会展示命中的知识片段与拼装上下文
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
+<script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
+<script>
+layui.use(['form', 'layer', 'jquery'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    var redirect = encodeURIComponent(window.location.pathname + window.location.search);
+                    window.location.href = '/admin/login?redirect=' + redirect;
+                });
+            }
+        }
+    });
+
+    var DEFAULT_LIMIT = {{ (int) $defaultLimit }};
+
+    form.render('select');
+
+    $(document).on('mouseenter', '.field-tips', function () {
+        var $icon = $(this);
+        layer.tips($icon.attr('data-tips'), $icon, { tips: [1, '#5f5f5f'], time: 8000, maxWidth: 320 });
+    });
+    $(document).on('mouseleave', '.field-tips', function () {
+        layer.closeAll('tips');
+    });
+
+    function escapeHtml(str) {
+        return String(str === null || str === undefined ? '' : str)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function apiError(xhr) {
+        if (xhr.status === 401) { return; }
+        var res = xhr.responseJSON || {};
+        var msg = res.message || '请求失败';
+        if (res.data && typeof res.data === 'object' && !Array.isArray(res.data)) {
+            var keys = Object.keys(res.data);
+            if (keys.length) {
+                var v = res.data[keys[0]];
+                msg = Array.isArray(v) ? v[0] : v;
+            }
+        }
+        layer.msg(msg, { icon: 2, time: 3000 });
+    }
+
+    function renderResult(data) {
+        var items = data && Array.isArray(data.items) ? data.items : [];
+        var html = '';
+
+        if (!items.length) {
+            html = '<div class="empty-box"><i class="layui-icon layui-icon-template-1"></i>没有命中任何知识片段，可尝试调整问题、降低最低相似度或先为知识库添加文档</div>';
+            $('#resultArea').html(html);
+            return;
+        }
+
+        html += '<div class="result-meta">命中 ' + Number(data.count || 0) + ' 个片段，耗时 ' + Number(data.took_ms || 0) + ' ms</div>';
+
+        items.forEach(function (item, index) {
+            html += '<div class="result-item">';
+            html += '<div class="result-head">';
+            html += '<div class="result-title">' + (index + 1) + '. ' + escapeHtml(item.title || '未命名片段') + '<span class="result-score">' + Number(item.score || 0).toFixed(4) + '</span></div>';
+            html += '<div class="result-tags">' + escapeHtml(item.kb_name || '') + (item.document_id ? ' · 文档 #' + Number(item.document_id) : '') + '</div>';
+            html += '</div>';
+            html += '<div class="result-content">' + escapeHtml(item.content || '') + '</div>';
+            html += '</div>';
+        });
+
+        if (data && data.context) {
+            html += '<div class="result-meta" style="margin-top: 15px;">拼装上下文预览（可直接交给 AI 作为参考资料）</div>';
+            html += '<pre class="context-box">' + escapeHtml(data.context) + '</pre>';
+        }
+
+        $('#resultArea').html(html);
+    }
+
+    $('#searchBtn').on('click', function () {
+        var query = $.trim($('textarea[name="query"]').val() || '');
+        if (!query) {
+            layer.msg('请输入检索内容', { icon: 0 });
+            return;
+        }
+
+        var kbId = parseInt($('select[name="kb_id"]').val(), 10) || 0;
+        var payload = {
+            query: query,
+            kb_ids: kbId ? [kbId] : [],
+            limit: DEFAULT_LIMIT
+        };
+
+        var $btn = $(this);
+        if ($btn.hasClass('layui-btn-disabled')) { return; }
+        $btn.addClass('layui-btn-disabled');
+        var loading = layer.load(2);
+        $.ajax({
+            url: '/api/admin/cmspro/knowledge/search',
+            type: 'POST',
+            dataType: 'json',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            complete: function () { layer.close(loading); $btn.removeClass('layui-btn-disabled'); },
+            success: function (res) {
+                if (res.code === 0) {
+                    renderResult(res.data || {});
+                } else {
+                    layer.msg(res.message || '检索失败', { icon: 2, time: 3000 });
+                }
+            },
+            error: apiError
+        });
+    });
+
+    $('textarea[name="query"]').on('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            $('#searchBtn').trigger('click');
+        }
+    });
+});
+</script>
+</body>
+</html>

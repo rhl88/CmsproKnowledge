@@ -1,0 +1,164 @@
+{
+    "id": "cmspro.knowledge",
+    "name": "AI知识库",
+    "description": "通用 AI 知识库：知识库与文档管理、文本切分与向量索引、语义检索测试与对外检索服务，复用 AI 基座的 Embedding / 重排能力，可供公众号助手等其它应用接入。",
+    "version": "1.0.0",
+    "author": "CmsPro",
+    "author_url": "https://www.cmspro.cn",
+    "icon": "fa fa-book",
+    "require": {
+        "php": ">=8.3",
+        "cmspro": ">=5.0.0"
+    },
+    "dependencies": {
+        "app_ids": [],
+        "optional_app_ids": [
+            "cmspro.aibase"
+        ],
+        "versions": {}
+    },
+    "providers": [
+        "ServiceProvider"
+    ],
+    "install": "Install",
+    "menus": [
+        {
+            "code": "cmspro_knowledge",
+            "title": "AI知识库",
+            "icon": "fa fa-book",
+            "order": 94,
+            "children": [
+                {
+                    "code": "cmspro_knowledge_bases",
+                    "title": "知识库",
+                    "icon": "fa fa-database",
+                    "path": "/admin/cmspro/knowledge",
+                    "order": 1
+                },
+                {
+                    "code": "cmspro_knowledge_documents",
+                    "title": "文档管理",
+                    "icon": "fa fa-file-text-o",
+                    "path": "/admin/cmspro/knowledge/documents",
+                    "order": 2
+                },
+                {
+                    "code": "cmspro_knowledge_search",
+                    "title": "检索测试",
+                    "icon": "fa fa-search",
+                    "path": "/admin/cmspro/knowledge/search",
+                    "order": 3
+                },
+                {
+                    "code": "cmspro_knowledge_settings",
+                    "title": "应用设置",
+                    "icon": "fa fa-cog",
+                    "path": "/admin/cmspro/knowledge/settings",
+                    "order": 4
+                }
+            ]
+        }
+    ],
+    "config_groups": [
+        {
+            "name": "retrieval_settings",
+            "title": "检索设置",
+            "sort": 1,
+            "items": [
+                {
+                    "name": "embedding_model",
+                    "title": "向量模型",
+                    "type": "select",
+                    "options": {
+                        "": "AI 基座默认向量模型"
+                    },
+                    "value": "",
+                    "sort": 1,
+                    "tips": "指定知识库切片使用的向量模型；留空跟随 AI 基座默认向量模型；修改后需对已有文档执行重新索引"
+                },
+                {
+                    "name": "rerank_enabled",
+                    "title": "结果重排",
+                    "type": "switch",
+                    "value": "0",
+                    "sort": 2,
+                    "tips": "开启后对向量召回片段调用 AI 基座重排模型精排；未配置重排模型时自动降级为向量排序"
+                },
+                {
+                    "name": "chunk_size",
+                    "title": "切片长度",
+                    "type": "number",
+                    "value": "800",
+                    "sort": 3,
+                    "tips": "单个片段最大字符数，范围 100-4000；过小会丢失上下文，过大降低检索精度"
+                },
+                {
+                    "name": "chunk_overlap",
+                    "title": "片段重叠",
+                    "type": "number",
+                    "value": "100",
+                    "sort": 4,
+                    "tips": "相邻片段重叠字符数，范围 0-500；用于避免答案正好落在切片边界"
+                },
+                {
+                    "name": "default_limit",
+                    "title": "召回数量",
+                    "type": "number",
+                    "value": "5",
+                    "sort": 5,
+                    "tips": "默认返回的片段数量，范围 1-20"
+                }
+            ]
+        }
+    ],
+    "permissions": [
+        {
+            "code": "cmspro.knowledge.manage",
+            "name": "AI知识库管理"
+        },
+        {
+            "code": "cmspro.knowledge.base.view",
+            "name": "查看知识库"
+        },
+        {
+            "code": "cmspro.knowledge.base.create",
+            "name": "新增知识库"
+        },
+        {
+            "code": "cmspro.knowledge.base.edit",
+            "name": "编辑知识库"
+        },
+        {
+            "code": "cmspro.knowledge.base.delete",
+            "name": "删除知识库"
+        },
+        {
+            "code": "cmspro.knowledge.document.view",
+            "name": "查看知识库文档"
+        },
+        {
+            "code": "cmspro.knowledge.document.create",
+            "name": "新增知识库文档"
+        },
+        {
+            "code": "cmspro.knowledge.document.edit",
+            "name": "编辑知识库文档"
+        },
+        {
+            "code": "cmspro.knowledge.document.delete",
+            "name": "删除知识库文档"
+        },
+        {
+            "code": "cmspro.knowledge.document.reindex",
+            "name": "重新索引知识库文档"
+        },
+        {
+            "code": "cmspro.knowledge.search.query",
+            "name": "检索测试"
+        },
+        {
+            "code": "cmspro.knowledge.settings.manage",
+            "name": "AI知识库设置"
+        }
+    ]
+}

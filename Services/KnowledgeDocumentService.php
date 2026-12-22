@@ -1,0 +1,360 @@
+<?php
+
+namespace App\Apps\CmsproKnowledge\Services;
+
+use App\Apps\CmsproKnowledge\Models\KnowledgeBase;
+use App\Apps\CmsproKnowledge\Models\KnowledgeDocument;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * 知识库文档服务
+ *
+ * 负责文档 CRUD、文件文本解析、向量索引 / 重新索引、计数刷新。
+ * 索引失败时保留文档原文并将状态标记为 failed，管理员修正 AI 基座后可一键重新索引。
+ */
+class KnowledgeDocumentService
+{
+    public const ALLOWED_EXTENSIONS = ['txt', 'md', 'markdown', 'csv', 'json'];
+
+    public const MAX_FILE_BYTES = 5242880;
+
+    public function __construct(
+        private readonly VectorGateway $gateway,
+        private readonly KnowledgeBaseService $baseService
+    ) {
+    }
+
+    public function paginate(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $query = KnowledgeDocument::query();
+
+        $kbId = (int) ($filters['kb_id'] ?? 0);
+        if ($kbId > 0) {
+            $query->where('kb_id', $kbId);
+        }
+
+        $keyword = trim((string) ($filters['keyword'] ?? ''));
+        if ($keyword !== '') {
+            $query->where('title', 'like', '%' . $keyword . '%');
+        }
+
+        $status = trim((string) ($filters['status'] ?? ''));
+        if ($status !== '') {
+            $query->where('status', $status);
+        }
+
+        return $query->orderBy('id', 'desc')->paginate($perPage);
+    }
+
+    /**
+     * 构造带知识库名称与状态文案的列表行
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function presentRows(LengthAwarePaginator $paginator): array
+    {
+        $kbIds = collect($paginator->items())->pluck('kb_id')->unique()->values()->all();
+        $kbNames = KnowledgeBase::whereIn('id', $kbIds)->pluck('name', 'id')->all();
+
+        return collect($paginator->items())->map(function (KnowledgeDocument $doc) use ($kbNames) {
+            return [
+                'id' => (int) $doc->id,
+                'kb_id' => (int) $doc->kb_id,
+                'kb_name' => (string) ($kbNames[$doc->kb_id] ?? ''),
+                'title' => (string) $doc->title,
+                'source_type' => (string) $doc->source_type,
+                'source_label' => $doc->source_label,
+                'file_name' => (string) $doc->file_name,
+                'status' => (string) $doc->status,
+                'status_label' => $doc->status_label,
+                'chunk_count' => (int) $doc->chunk_count,
+                'char_count' => (int) $doc->char_count,
+                'error_message' => (string) $doc->error_message,
+                'last_index_at' => $doc->last_index_at ? $doc->last_index_at->format('Y-m-d H:i:s') : '',
+                'create_time' => $doc->create_time ? $doc->create_time->format('Y-m-d H:i:s') : '',
+                'update_time' => $doc->update_time ? $doc->update_time->format('Y-m-d H:i:s') : '',
+            ];
+        })->all();
+    }
+
+    public function find(int $id): ?KnowledgeDocument
+    {
+        return KnowledgeDocument::find($id);
+    }
+
+    /**
+     * 新建文档并尝试建立向量索引
+     */
+    public function create(array $data): KnowledgeDocument
+    {
+        $base = $this->resolveBase((int) ($data['kb_id'] ?? 0));
+        $title = $this->normalizeTitle($data['title'] ?? '');
+        $content = $this->normalizeContent($data['content'] ?? '');
+        $sourceType = ($data['source_type'] ?? KnowledgeDocument::SOURCE_TEXT) === KnowledgeDocument::SOURCE_FILE
+            ? KnowledgeDocument::SOURCE_FILE
+            : KnowledgeDocument::SOURCE_TEXT;
+
+        $doc = KnowledgeDocument::create([
+            'kb_id' => $base->id,
+            'title' => $title,
+            'source_type' => $sourceType,
+            'file_name' => mb_substr(trim((string) ($data['file_name'] ?? '')), 0, 255),
+            'content' => $content,
+            'content_hash' => hash('sha256', $content),
+            'document_key' => $this->generateDocumentKey(),
+            'status' => KnowledgeDocument::STATUS_PENDING,
+            'chunk_count' => 0,
+            'char_count' => mb_strlen($content),
+            'error_message' => '',
+        ]);
+
+        return $this->indexDocument($doc);
+    }
+
+    /**
+     * 更新文档：若切换知识库则清理旧集合向量，保存后重新索引
+     */
+    public function update(int $id, array $data): KnowledgeDocument
+    {
+        $doc = $this->find($id);
+        if ($doc === null) {
+            throw new \InvalidArgumentException('文档不存在');
+        }
+
+        $oldKbId = (int) $doc->kb_id;
+        $oldBase = KnowledgeBase::find($oldKbId);
+        $newBase = $this->resolveBase((int) ($data['kb_id'] ?? $oldKbId));
+        $title = $this->normalizeTitle($data['title'] ?? $doc->title);
+        $content = $this->normalizeContent($data['content'] ?? $doc->content);
+
+        $doc->kb_id = $newBase->id;
+        $doc->title = $title;
+        $doc->content = $content;
+        $doc->content_hash = hash('sha256', $content);
+        $doc->char_count = mb_strlen($content);
+        $doc->save();
+
+        if ($oldKbId !== (int) $newBase->id) {
+            if ($oldBase !== null) {
+                $this->gateway->forgetDocument($oldBase->collection, (string) $doc->document_key, (int) $doc->id);
+            }
+            $doc->chunk_count = 0;
+            $doc->save();
+        }
+
+        $doc = $this->indexDocument($doc->refresh());
+
+        if ($oldKbId !== (int) $newBase->id) {
+            $this->baseService->refreshCounters($oldKbId);
+        }
+
+        return $doc;
+    }
+
+    /**
+     * 强制重新索引
+     */
+    public function reindex(int $id): KnowledgeDocument
+    {
+        $doc = $this->find($id);
+        if ($doc === null) {
+            throw new \InvalidArgumentException('文档不存在');
+        }
+
+        return $this->indexDocument($doc);
+    }
+
+    public function delete(int $id): void
+    {
+        $doc = $this->find($id);
+        if ($doc === null) {
+            throw new \InvalidArgumentException('文档不存在');
+        }
+
+        $base = KnowledgeBase::find($doc->kb_id);
+        if ($base !== null) {
+            $this->gateway->forgetDocument($base->collection, (string) $doc->document_key, (int) $doc->id);
+        }
+
+        $kbId = (int) $doc->kb_id;
+        $doc->delete();
+        $this->baseService->refreshCounters($kbId);
+    }
+
+    /**
+     * 解析上传文件并创建文档
+     *
+     * @param array{name?:string,content?:string,size?:int} $file 已读取的文件信息
+     */
+    public function createFromFile(int $kbId, array $file): KnowledgeDocument
+    {
+        $base = $this->resolveBase($kbId);
+        $fileName = trim((string) ($file['name'] ?? ''));
+        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
+        if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
+            throw new \InvalidArgumentException('仅支持上传 ' . implode(' / ', self::ALLOWED_EXTENSIONS) . ' 格式的文本文件');
+        }
+
+        $content = $this->extractText((string) ($file['content'] ?? ''));
+        if ($content === '') {
+            throw new \InvalidArgumentException('文件内容为空或无法解析为文本');
+        }
+
+        $title = trim(pathinfo($fileName, PATHINFO_FILENAME));
+        if ($title === '') {
+            $title = '未命名文档';
+        }
+
+        return $this->create([
+            'kb_id' => $base->id,
+            'title' => $title,
+            'content' => $content,
+            'source_type' => KnowledgeDocument::SOURCE_FILE,
+            'file_name' => $fileName,
+        ]);
+    }
+
+    /**
+     * 执行向量索引（不抛出业务异常，失败写入文档状态与错误信息）
+     */
+    public function indexDocument(KnowledgeDocument $doc): KnowledgeDocument
+    {
+        $base = KnowledgeBase::find($doc->kb_id);
+
+        if ($base === null) {
+            return $this->markFailed($doc, '所属知识库不存在', 0);
+        }
+
+        $reason = $this->gateway->unavailableReason();
+        if ($reason !== '' || ! $this->gateway->available()) {
+            return $this->markFailed($doc, $reason !== '' ? $reason : 'AI 基座向量能力不可用', (int) $base->id);
+        }
+
+        $doc->status = KnowledgeDocument::STATUS_PENDING;
+        $doc->error_message = '';
+        $doc->save();
+
+        // 先清理旧片段，避免重新索引失败时检索返回过期内容
+        $this->gateway->forgetDocument($base->collection, (string) $doc->document_key, (int) $doc->id);
+
+        $options = [
+            'collection' => (string) $base->collection,
+            'consumer' => VectorGateway::CONSUMER,
+            'biz_type' => VectorGateway::BIZ_DOCUMENT,
+            'biz_id' => (int) $doc->id,
+            'title' => (string) $doc->title,
+            'document_key' => (string) $doc->document_key,
+            'chunk_size' => (int) cmspro_knowledge_setting('chunk_size', 800),
+            'overlap' => (int) cmspro_knowledge_setting('chunk_overlap', 100),
+            'metadata' => ['kb_id' => (int) $base->id],
+        ];
+
+        $model = trim((string) cmspro_knowledge_setting('embedding_model', ''));
+        if ($model !== '') {
+            $options['model'] = $model;
+        }
+
+        try {
+            $chunks = $this->gateway->ingest((string) $doc->content, $options);
+
+            if ($chunks <= 0) {
+                return $this->markFailed($doc, '文档未能切分出有效片段，请检查正文内容', (int) $base->id);
+            }
+
+            $doc->status = KnowledgeDocument::STATUS_READY;
+            $doc->chunk_count = $chunks;
+            $doc->char_count = mb_strlen((string) $doc->content);
+            $doc->content_hash = hash('sha256', (string) $doc->content);
+            $doc->error_message = '';
+            $doc->last_index_at = now();
+            $doc->save();
+
+            $this->baseService->refreshCounters((int) $base->id);
+
+            return $doc->refresh();
+        } catch (\Throwable $e) {
+            Log::warning('[cmspro.knowledge] 文档索引失败', [
+                'document_id' => $doc->id,
+                'kb_id' => $doc->kb_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return $this->markFailed($doc, $e->getMessage(), (int) $base->id);
+        }
+    }
+
+    protected function markFailed(KnowledgeDocument $doc, string $message, int $kbId): KnowledgeDocument
+    {
+        $doc->status = KnowledgeDocument::STATUS_FAILED;
+        $doc->chunk_count = 0;
+        $doc->error_message = mb_substr(trim($message) !== '' ? trim($message) : '索引失败', 0, 500);
+        $doc->last_index_at = now();
+        $doc->save();
+
+        if ($kbId > 0) {
+            $this->baseService->refreshCounters($kbId);
+        }
+
+        return $doc->refresh();
+    }
+
+    protected function resolveBase(int $kbId): KnowledgeBase
+    {
+        $base = KnowledgeBase::find($kbId);
+        if ($base === null) {
+            throw new \InvalidArgumentException('请选择有效的知识库');
+        }
+
+        return $base;
+    }
+
+    protected function normalizeTitle(mixed $value): string
+    {
+        $title = trim((string) $value);
+        if ($title === '') {
+            throw new \InvalidArgumentException('请输入文档标题');
+        }
+
+        if (mb_strlen($title) > 200) {
+            throw new \InvalidArgumentException('文档标题不能超过 200 个字');
+        }
+
+        return $title;
+    }
+
+    protected function normalizeContent(mixed $value): string
+    {
+        $content = str_replace(["\r\n", "\r"], "\n", trim((string) $value));
+        if ($content === '') {
+            throw new \InvalidArgumentException('请输入文档正文');
+        }
+
+        return $content;
+    }
+
+    /**
+     * 将不同格式的文件内容归一化为可读纯文本
+     */
+    protected function extractText(string $raw): string
+    {
+        if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+            $raw = substr($raw, 3);
+        }
+
+        $raw = str_replace(["\r\n", "\r"], "\n", $raw);
+
+        // JSON 文档按格式化字符串保留语义，不强行展开键路径
+        return trim($raw);
+    }
+
+    protected function generateDocumentKey(): string
+    {
+        do {
+            $key = 'kbdoc_' . bin2hex(random_bytes(10));
+        } while (KnowledgeDocument::where('document_key', $key)->exists());
+
+        return $key;
+    }
+}

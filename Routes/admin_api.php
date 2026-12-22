@@ -1,0 +1,40 @@
+<?php
+
+/**
+ * AI 知识库 · 后台 JSON 接口路由
+ *
+ * 前缀：/api/admin/cmspro/knowledge
+ * 中间件：web + auth:admin + ForceJsonResponse（由 ServiceProvider 统一挂载）
+ * 统一响应：ApiResponse::success / ApiResponse::error / ApiResponse::paginate
+ */
+
+use App\Apps\CmsproKnowledge\Controllers\Admin\KnowledgeBaseController;
+use App\Apps\CmsproKnowledge\Controllers\Admin\KnowledgeDocumentController;
+use App\Apps\CmsproKnowledge\Controllers\Admin\SearchController;
+use App\Apps\CmsproKnowledge\Controllers\Admin\SettingController;
+use Illuminate\Support\Facades\Route;
+
+// ── 知识库 ────────────────────────────────────────────────────
+Route::get('/bases', [KnowledgeBaseController::class, 'list'])->name('bases.list');
+Route::get('/bases/options', [KnowledgeBaseController::class, 'options'])->name('bases.options');
+Route::post('/bases', [KnowledgeBaseController::class, 'store'])->name('bases.store');
+Route::get('/bases/{id}', [KnowledgeBaseController::class, 'show'])->whereNumber('id')->name('bases.show');
+Route::put('/bases/{id}', [KnowledgeBaseController::class, 'update'])->whereNumber('id')->name('bases.update');
+Route::post('/bases/{id}/toggle', [KnowledgeBaseController::class, 'toggle'])->whereNumber('id')->name('bases.toggle');
+Route::delete('/bases/{id}', [KnowledgeBaseController::class, 'destroy'])->whereNumber('id')->name('bases.destroy');
+
+// ── 文档 ──────────────────────────────────────────────────────
+Route::get('/documents', [KnowledgeDocumentController::class, 'list'])->name('documents.list');
+Route::post('/documents', [KnowledgeDocumentController::class, 'store'])->name('documents.store');
+Route::post('/documents/upload', [KnowledgeDocumentController::class, 'upload'])->name('documents.upload');
+Route::get('/documents/{id}', [KnowledgeDocumentController::class, 'show'])->whereNumber('id')->name('documents.show');
+Route::put('/documents/{id}', [KnowledgeDocumentController::class, 'update'])->whereNumber('id')->name('documents.update');
+Route::post('/documents/{id}/reindex', [KnowledgeDocumentController::class, 'reindex'])->whereNumber('id')->name('documents.reindex');
+Route::delete('/documents/{id}', [KnowledgeDocumentController::class, 'destroy'])->whereNumber('id')->name('documents.destroy');
+
+// ── 检索测试 ──────────────────────────────────────────────────
+Route::post('/search', [SearchController::class, 'query'])->name('search.query');
+
+// ── 应用设置 ──────────────────────────────────────────────────
+Route::get('/settings', [SettingController::class, 'show'])->name('settings.show');
+Route::post('/settings/save', [SettingController::class, 'save'])->name('settings.save');
