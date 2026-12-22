@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.1.0 |
+| 应用版本 | 1.2.0 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-22 |
 
@@ -30,7 +30,8 @@ app/Apps/CmsproKnowledge
 │   ├── ModelCatalog.php            # 读取 AI 基座可用向量/重排模型
 │   ├── KnowledgeBaseService.php    # 知识库 CRUD、计数刷新
 │   ├── KnowledgeDocumentService.php# 文档 CRUD、文件解析、索引/重建
-│   └── KnowledgeSearchService.php  # 多知识库检索合并、上下文拼装
+│   ├── KnowledgeSearchService.php  # 多知识库检索合并、关键词降级、上下文拼装
+│   └── KnowledgeToolService.php    # Function Calling 工具定义/执行与知识库下拉选项
 ├── Views/Admin/                    # 独立后台页面（Layui + Pear）
 ├── Tests/                          # 应用级测试（导出包排除）
 ├── doc/                            # 三类应用文档
@@ -96,6 +97,21 @@ $result = cmspro_knowledge_search(
 3. 应用执行检索，把返回的 `items` / `context` 作为工具结果回传模型，模型基于资料生成最终回答。
 4. CMSPRO 的 AI 基座已提供 `Ai::for($consumer, $scene)->tools($input, $tools, $executor, $options)` 与 `streamTools()`（内部走 `AiManager::tools()`），可直接复用；`CmsproAibase\Services\RagService` 亦提供 `search()` / `buildContext()`。
 
+**本应用已落地工具服务** `KnowledgeToolService`（`Services/KnowledgeToolService.php`）：
+
+```php
+use App\Apps\CmsproKnowledge\Services\KnowledgeToolService;
+
+$toolService = app(KnowledgeToolService::class);
+$definition = $toolService->definition(); // ['type' => 'function', 'function' => ['name' => 'knowledge_search', ...]]
+$result = $toolService->run('knowledge_search', ['query' => '退换货政策', 'limit' => 3]);
+// 返回：query / count / mode / fallback_reason / items(title,content,score,kb_name,match_type) / context / hint
+```
+
+- 助手函数快捷入口：`cmspro_knowledge_tool_definition()`、`cmspro_knowledge_tool_run($name, $arguments)`。
+- 公众号助手已接入两种机制：`prefetch`（应用预检索）与 `tools`（Function Calling），并在工具失败时回退预检索；后台可选择知识库范围，模型传入的 `kb_ids` 会被强制收窄到配置范围。
+- 工具执行不要求向量模型：检索服务自动在向量可用时走向量、否则走关键词匹配。
+
 这样即使对话模型是纯文本模型，也能“按需调用”向量检索；若所用模型不支持工具调用，则退回到“应用侧先检索、再把 context 拼进系统提示词”的预检索方案（与下方公众号助手接入建议一致）。两种方案都不要求对话模型本身具备向量能力。
 
 ### 3. 服务注入
@@ -156,3 +172,4 @@ php artisan test app/Apps/CmsproKnowledge/Tests
 | --- | --- | --- |
 | 1.0.0 | 2026-12-22 | 首个版本：知识库管理、文档管理与上传、向量索引/重建、多知识库检索测试、应用设置、权限与对外助手函数 |
 | 1.1.0 | 2026-12-22 | 无向量模型可用：无 Embedding 时文档进入「关键词模式」，检索自动降级为关键词匹配并返回降级说明；检索接口新增 `mode` 参数；补充工具调用机制扩展说明；补齐 README |
+| 1.2.0 | 2026-12-22 | 新增 `KnowledgeToolService` 工具定义/执行器与 `kbOptions()`，提供 `cmspro_knowledge_tool_definition()` / `cmspro_knowledge_tool_run()` 助手函数；公众号助手已接入预检索与工具调用两种机制 |

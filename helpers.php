@@ -57,3 +57,34 @@ if (! function_exists('cmspro_knowledge_search')) {
         return $service->search($query, $kbIds, $options);
     }
 }
+
+if (! function_exists('cmspro_knowledge_tool_definition')) {
+    /**
+     * 供其它应用注册给对话模型的 tools 定义（OpenAI 形状）
+     *
+     * @return array<string,mixed>
+     */
+    function cmspro_knowledge_tool_definition(): array
+    {
+        /** @var \App\Apps\CmsproKnowledge\Services\KnowledgeToolService $service */
+        $service = app(\App\Apps\CmsproKnowledge\Services\KnowledgeToolService::class);
+
+        return $service->definition();
+    }
+}
+
+if (! function_exists('cmspro_knowledge_tool_run')) {
+    /**
+     * 执行知识库工具调用（Function Calling 的 executor 入口）
+     *
+     * @param array<string,mixed> $arguments
+     * @return array<string,mixed>
+     */
+    function cmspro_knowledge_tool_run(string $name, array $arguments): array
+    {
+        /** @var \App\Apps\CmsproKnowledge\Services\KnowledgeToolService $service */
+        $service = app(\App\Apps\CmsproKnowledge\Services\KnowledgeToolService::class);
+
+        return $service->run($name, $arguments);
+    }
+}

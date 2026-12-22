@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.1.0 |
+| 应用版本 | 1.2.0 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-22 |
 | 适用框架 | CmsPro v5（Laravel 13.8 + PHP 8.3） |
@@ -71,6 +71,7 @@ AI 知识库是 CMSPRO 的通用知识检索底座，负责资料管理、文本
 ### 6. 对外复用能力
 
 - 全局助手函数 `cmspro_knowledge_search(string $query, array $kbIds = [], array $options = [])`。
+- Function Calling 工具服务 `KnowledgeToolService`：`definition()` 返回工具定义（名称 `knowledge_search`，参数 `query` / `kb_ids` / `limit`），`run($name, $arguments)` 执行检索并返回精简片段、`context`、`mode` 与提示；助手函数 `cmspro_knowledge_tool_definition()` / `cmspro_knowledge_tool_run()`；`kbOptions()` 提供知识库下拉选项。
 - 可直接解析服务：`KnowledgeSearchService::search()`、`KnowledgeBaseService`、`KnowledgeDocumentService`。
 - 返回结构统一：`items`（片段数组）、`context`（拼装上下文）、`count`、`took_ms`、`mode`（`vector` / `keyword` / `none`）、`fallback_reason`（降级原因，正常向量检索为空字符串）、`keyword_terms`（关键词模式实际使用的词项）。
 
