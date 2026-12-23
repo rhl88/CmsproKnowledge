@@ -4,7 +4,9 @@ namespace App\Apps\CmsproKnowledge\Controllers\Admin;
 
 use App\Apps\CmsproKnowledge\Controllers\Admin\Concerns\AdminApi;
 use App\Apps\CmsproKnowledge\Services\KnowledgeBaseService;
+use App\Apps\CmsproKnowledge\Services\KnowledgeChatService;
 use App\Apps\CmsproKnowledge\Services\KnowledgeSearchService;
+use App\Apps\CmsproKnowledge\Services\ModelCatalog;
 use App\Apps\CmsproKnowledge\Services\VectorGateway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,8 +14,8 @@ use Illuminate\Http\Request;
 /**
  * 知识库检索测试
  *
- * 页面：检索测试
- * 接口：执行检索（返回片段列表、拼装上下文与耗时）
+ * 页面：检索测试（检索测试 / 对话测试 Tab）
+ * 接口：执行检索、对话测试（真实调用 AI 基座语言模型与知识库机制）
  */
 class SearchController
 {
@@ -22,7 +24,9 @@ class SearchController
     public function __construct(
         private readonly KnowledgeSearchService $searchService,
         private readonly KnowledgeBaseService $baseService,
-        private readonly VectorGateway $gateway
+        private readonly VectorGateway $gateway,
+        private readonly KnowledgeChatService $chatService,
+        private readonly ModelCatalog $modelCatalog
     ) {
     }
 
@@ -35,6 +39,9 @@ class SearchController
             'defaultLimit' => max(1, min(20, (int) cmspro_knowledge_setting('default_limit', 5))),
             'aiAvailable' => $this->gateway->available(),
             'aiReason' => $this->gateway->unavailableReason(),
+            'chatAiAvailable' => $this->chatService->aiAvailable(),
+            'chatAiReason' => $this->chatService->aiUnavailableReason(),
+            'chatModels' => $this->modelCatalog->options('language', 'AI 基座默认模型'),
         ]);
     }
 
@@ -49,16 +56,7 @@ class SearchController
             return $this->fail('请输入检索内容');
         }
 
-        $kbIds = $request->input('kb_ids', []);
-        if (is_string($kbIds)) {
-            $decoded = json_decode($kbIds, true);
-            $kbIds = is_array($decoded) ? $decoded : array_filter(array_map('trim', explode(',', $kbIds)));
-        } elseif (is_int($kbIds) || is_string($kbIds)) {
-            $kbIds = [$kbIds];
-        }
-        if (! is_array($kbIds)) {
-            $kbIds = [];
-        }
+        $kbIds = $this->parseKbIds($request->input('kb_ids', []));
 
         $options = [];
         if ($request->filled('limit')) {
@@ -87,5 +85,69 @@ class SearchController
         } catch (\Throwable $e) {
             return $this->fail($e->getMessage() !== '' ? $e->getMessage() : '检索失败', 40002);
         }
+    }
+
+    /**
+     * 对话测试：真实调用 AI 基座语言模型，验证预检索 / 工具调用 / 普通对话效果
+     */
+    public function chat(Request $request): JsonResponse
+    {
+        if (! $this->adminCan('cmspro.knowledge.search.query')) {
+            return $this->deny();
+        }
+
+        $message = trim((string) $request->input('message', ''));
+        if ($message === '') {
+            return $this->fail('请输入要测试的问题');
+        }
+
+        $kbIds = $this->parseKbIds($request->input('kb_ids', []));
+        $mode = (string) $request->input('mode', KnowledgeChatService::MODE_PREFETCH);
+        $systemPrompt = mb_substr(trim((string) $request->input('system_prompt', '')), 0, 2000);
+        $model = mb_substr(trim((string) $request->input('model', '')), 0, 100);
+
+        $history = [];
+        $rawHistory = $request->input('history', []);
+        if (is_array($rawHistory)) {
+            foreach (array_slice($rawHistory, -12) as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $role = (string) ($item['role'] ?? '');
+                $content = trim((string) ($item['content'] ?? ''));
+                if (in_array($role, ['user', 'assistant'], true) && $content !== '') {
+                    $history[] = ['role' => $role, 'content' => mb_substr($content, 0, 4000)];
+                }
+            }
+        }
+
+        try {
+            $result = $this->chatService->chat($message, $kbIds, $mode, $history, $systemPrompt, $model);
+
+            return $this->ok($result, '对话完成');
+        } catch (\InvalidArgumentException $e) {
+            return $this->fail($e->getMessage());
+        } catch (\Throwable $e) {
+            return $this->fail($e->getMessage() !== '' ? $e->getMessage() : '对话测试失败', 40002);
+        }
+    }
+
+    /**
+     * @param mixed $raw
+     * @return array<int,int>
+     */
+    protected function parseKbIds(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : array_filter(array_map('trim', explode(',', $raw)));
+        } elseif (is_int($raw)) {
+            $raw = [$raw];
+        }
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(array_map('intval', $raw), static fn (int $id): bool => $id > 0)));
     }
 }

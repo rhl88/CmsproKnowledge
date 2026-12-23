@@ -1,6 +1,6 @@
 # AI知识库 应用文档
 
-> 应用ID：`cmspro.knowledge` | 文档版本：1.2.1 | 应用版本：1.2.1 | 依赖：PHP ≥ 8.3, CmsPro ≥ 5.0.0（可选：AI基座 `cmspro.aibase`）
+> 应用ID：`cmspro.knowledge` | 文档版本：1.2.2 | 应用版本：1.2.2 | 依赖：PHP ≥ 8.3, CmsPro ≥ 5.0.0（可选：AI基座 `cmspro.aibase`）
 
 - 官方地址：https://www.cmspro.cn/apps/cmspro.knowledge
 - 本应用是 CmsPro v5 通用知识检索底座，基于 CMSPRO 运行，请先安装 [CMSPRO](https://www.cmspro.cn/help/2)
@@ -12,7 +12,8 @@ AI 知识库用于统一管理可检索资料，并为公众号助手等其它�
 - **知识库与文档管理**：知识库增删改查、启停、计数统计；文档手动录入与文本文件上传（`txt / md / markdown / csv / json`，≤5MB），支持编辑、重建索引、删除
 - **向量检索（优先）**：复用 AI 基座的 `RagService` 完成切分、向量化与余弦检索，支持指定 Embedding 模型、结果重排、最低相似度与召回数量
 - **无向量模型也能用（关键词降级）**：未安装 AI 基座或未配置 Embedding 模型时，文档自动保存为「关键词模式」；检索自动降级为标题 + 正文关键词匹配并返回降级说明，也支持显式选择「仅关键词检索」
-- **检索测试**：选择单个或全部启用的知识库，查看命中片段、分数、匹配词与拼装好的上下文预览
+- **检索测试**：选择单个或全部启用的知识库，查看命中片段、分数、匹配词与拼装好的上下文预览；列表支持双击文档行预览详情
+- **对话测试**：与 AI 基座语言模型真实对话，可选择知识库、对接机制（预检索 / 工具调用 / 关闭知识库）与回答模型，查看回复、检索方式、命中的参考资料与工具调用过程
 - **对外复用**：全局助手函数 `cmspro_knowledge_search()` 与 `KnowledgeSearchService`，返回统一结构（`items / context / count / took_ms / mode / fallback_reason / keyword_terms`）；`KnowledgeToolService` 提供 Function Calling 工具定义与执行器（`knowledge_search`），另有 `cmspro_knowledge_tool_definition()` / `cmspro_knowledge_tool_run()` 助手函数
 - **权限与设置**：后台菜单 4 项、权限码 12 项，配置组 1 个（向量模型、结果重排、切片长度、片段重叠、召回数量）
 
@@ -45,6 +46,7 @@ CmsproKnowledge/
 │   ├── KnowledgeBaseService.php          # 知识库 CRUD、计数刷新
 │   ├── KnowledgeDocumentService.php      # 文档 CRUD、文件解析、索引/重建
 │   ├── KnowledgeSearchService.php        # 向量检索 + 关键词降级检索、上下文拼装
+│   ├── KnowledgeChatService.php          # 对话测试：预检索 / 工具调用 / 纯 AI 对话
 │   └── KnowledgeToolService.php          # Function Calling 工具定义/执行与知识库下拉选项
 ├── Tests/                                # 应用功能测试（导出包排除）
 ├── Views/Admin/                          # 独立后台页面（Layui + Pear）

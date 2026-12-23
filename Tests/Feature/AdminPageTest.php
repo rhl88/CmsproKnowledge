@@ -56,6 +56,20 @@ class AdminPageTest extends KnowledgeTestCase
         $response->assertSee('openPreview', false);
     }
 
+    public function test_检索测试页包含对话测试Tab(): void
+    {
+        $this->actingAdmin();
+        $this->seedSetting();
+
+        $response = $this->get('/admin/cmspro/knowledge/search');
+        $response->assertOk();
+        $response->assertSee('检索测试');
+        $response->assertSee('对话测试');
+        $response->assertSee('id="chatSendBtn"', false);
+        $response->assertSee('name="chat_mode"', false);
+        $response->assertSee('name="chat_model"', false);
+    }
+
     public function test_无权限访问后台页面返回403(): void
     {
         $this->actingPlainAdmin();

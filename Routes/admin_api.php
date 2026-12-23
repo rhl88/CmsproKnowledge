@@ -32,8 +32,9 @@ Route::put('/documents/{id}', [KnowledgeDocumentController::class, 'update'])->w
 Route::post('/documents/{id}/reindex', [KnowledgeDocumentController::class, 'reindex'])->whereNumber('id')->name('documents.reindex');
 Route::delete('/documents/{id}', [KnowledgeDocumentController::class, 'destroy'])->whereNumber('id')->name('documents.destroy');
 
-// ── 检索测试 ──────────────────────────────────────────────────
+// ── 检索测试 / 对话测试 ────────────────────────────────────────
 Route::post('/search', [SearchController::class, 'query'])->name('search.query');
+Route::post('/chat', [SearchController::class, 'chat'])->name('chat.test');
 
 // ── 应用设置 ──────────────────────────────────────────────────
 Route::get('/settings', [SettingController::class, 'show'])->name('settings.show');

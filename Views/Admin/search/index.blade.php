@@ -23,6 +23,24 @@
         .context-box { background: #f5f5f5; border: 1px solid #e6e6e6; border-radius: 4px; padding: 12px 15px; color: #5f5f5f; line-height: 1.8; white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow-y: auto; margin: 0; font-family: inherit; font-size: 13px; }
         .empty-box { padding: 40px 0; text-align: center; color: #5f5f5f; }
         .empty-box i { display: block; font-size: 48px; margin-bottom: 10px; color: #5f5f5f; }
+        .chat-wrap { display: flex; gap: 15px; align-items: flex-start; }
+        .chat-side { width: 320px; flex: 0 0 320px; }
+        .chat-main { flex: 1; min-width: 0; }
+        .chat-main .layui-card-header { display: flex; align-items: center; justify-content: space-between; }
+        .chat-messages { height: 360px; overflow-y: auto; padding: 12px; border: 1px solid #e6e6e6; border-radius: 4px; background: #f5f5f5; }
+        .chat-empty { padding: 130px 0; text-align: center; color: #5f5f5f; }
+        .chat-msg { display: flex; flex-direction: column; margin-bottom: 12px; }
+        .chat-msg.user { align-items: flex-end; }
+        .chat-msg-role { margin-bottom: 4px; color: #5f5f5f; font-size: 12px; }
+        .chat-msg-bubble { max-width: 88%; padding: 10px 12px; border: 1px solid #e6e6e6; border-radius: 6px; background: #fff; color: #000; font-size: 13px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
+        .chat-msg.user .chat-msg-bubble { border-color: #1e9fff; background: #1e9fff; color: #fff; }
+        .chat-msg-meta { margin-top: 6px; color: #5f5f5f; font-size: 12px; }
+        .chat-msg-notice { margin-top: 6px; color: #ff5722; font-size: 12px; }
+        .chat-refs { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e6e6e6; }
+        .chat-ref { margin-bottom: 6px; color: #5f5f5f; font-size: 12px; line-height: 1.7; }
+        .chat-ref strong { color: #000; }
+        .chat-input-row { display: flex; gap: 10px; align-items: flex-end; margin-top: 12px; }
+        .chat-input-row textarea { flex: 1; min-height: 72px; resize: vertical; }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
         }
@@ -31,6 +49,13 @@
 </head>
 <body>
 <div class="pear-container">
+    <div class="layui-tab layui-tab-brief" lay-filter="testTabs">
+        <ul class="layui-tab-title">
+            <li class="layui-this">检索测试</li>
+            <li>对话测试</li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="layui-tab-item layui-show">
     @if(! $aiAvailable && $aiReason !== '')
     <div class="layui-card search-notice">
         <div class="layui-card-body">
@@ -90,13 +115,91 @@
             </div>
         </div>
     </div>
+            </div>
+
+            <div class="layui-tab-item">
+                @if(! $chatAiAvailable && $chatAiReason !== '')
+                <div class="layui-card search-notice">
+                    <div class="layui-card-body">
+                        <i class="layui-icon layui-icon-tips"></i>
+                        <span>{{ $chatAiReason }} 对话测试需要 AI 基座语言模型支持，配置后即可测试真实问答效果。</span>
+                    </div>
+                </div>
+                @endif
+
+                <div class="chat-wrap">
+                    <div class="layui-card chat-side">
+                        <div class="layui-card-header">对话设置</div>
+                        <div class="layui-card-body">
+                            <form class="layui-form" lay-filter="chatForm" onsubmit="return false;">
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label">知识库</label>
+                                    <div class="layui-input-block">
+                                        <select name="chat_kb_id" lay-search>
+                                            <option value="">全部启用知识库</option>
+                                            @foreach($bases as $base)
+                                                <option value="{{ $base['id'] }}">{{ $base['name'] }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label">对接机制</label>
+                                    <div class="layui-input-block">
+                                        <select name="chat_mode">
+                                            <option value="prefetch">预检索（先检索再拼入提示词）</option>
+                                            <option value="tools">工具调用（模型按需检索）</option>
+                                            <option value="off">关闭知识库（普通 AI 对话）</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label">回答模型</label>
+                                    <div class="layui-input-block">
+                                        <select name="chat_model" lay-search>
+                                            @foreach($chatModels as $value => $label)
+                                                <option value="{{ $value }}">{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="layui-form-item" style="margin-bottom: 0;">
+                                    <label class="layui-form-label">系统提示词</label>
+                                    <div class="layui-input-block">
+                                        <textarea name="chat_system_prompt" class="layui-textarea" placeholder="留空使用内置知识库问答提示词" maxlength="2000" style="min-height: 110px;"></textarea>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="layui-card chat-main">
+                        <div class="layui-card-header">
+                            <span>对话测试</span>
+                            <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" id="chatClearBtn">清空对话</button>
+                        </div>
+                        <div class="layui-card-body">
+                            <div id="chatMessages" class="chat-messages">
+                                <div class="chat-empty">输入问题并点击「发送」，这里会展示 AI 真实回复、检索方式与命中的参考资料</div>
+                            </div>
+                            <div class="chat-input-row">
+                                <textarea id="chatInput" class="layui-textarea" placeholder="输入要测试的问题，Ctrl + Enter 发送" maxlength="2000"></textarea>
+                                <button type="button" class="layui-btn layui-btn-normal" id="chatSendBtn">
+                                    <i class="layui-icon layui-icon-release"></i> 发送
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['form', 'layer', 'jquery'], function () {
-    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+layui.use(['element', 'form', 'layer', 'jquery'], function () {
+    var element = layui.element, form = layui.form, layer = layui.layer, $ = layui.jquery;
     $.ajaxSetup({
         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
         statusCode: {
@@ -218,6 +321,131 @@ layui.use(['form', 'layer', 'jquery'], function () {
     $('textarea[name="query"]').on('keydown', function (e) {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             $('#searchBtn').trigger('click');
+        }
+    });
+
+    var chatHistory = [];
+    var chatModeLabels = { prefetch: '预检索', tools: '工具调用', off: '关闭知识库' };
+    var retrievalLabels = { vector: '向量检索', keyword: '关键词检索', none: '未检索' };
+
+    function chatMetaText(data) {
+        var knowledge = data.knowledge || {};
+        var parts = [];
+        parts.push('机制：' + (chatModeLabels[data.mode] || data.mode || '-'));
+        parts.push('检索：' + (retrievalLabels[knowledge.retrieval_mode] || knowledge.retrieval_mode || '未检索'));
+        parts.push('命中 ' + Number(knowledge.count || 0) + ' 条资料');
+        if (knowledge.calls && knowledge.calls.length) {
+            parts.push('工具调用 ' + knowledge.calls.length + ' 次');
+        }
+        parts.push('用时 ' + Number(data.took_ms || 0) + ' ms');
+        return parts.join(' · ');
+    }
+
+    function appendChatMessage(role, text, data) {
+        var $box = $('#chatMessages');
+        $box.find('.chat-empty').remove();
+        var $msg = $('<div class="chat-msg ' + (role === 'user' ? 'user' : 'assistant') + '"></div>');
+        $msg.append('<div class="chat-msg-role">' + (role === 'user' ? '我' : 'AI 助手') + '</div>');
+        $msg.append('<div class="chat-msg-bubble">' + escapeHtml(text || '') + '</div>');
+
+        if (role === 'assistant' && data) {
+            $msg.append('<div class="chat-msg-meta">' + escapeHtml(chatMetaText(data)) + '</div>');
+            if (data.notice) {
+                $msg.append('<div class="chat-msg-notice"><i class="layui-icon layui-icon-tips"></i> ' + escapeHtml(data.notice) + '</div>');
+            }
+            if (data.knowledge && data.knowledge.error) {
+                $msg.append('<div class="chat-msg-notice"><i class="layui-icon layui-icon-tips"></i> 检索失败：' + escapeHtml(data.knowledge.error) + '</div>');
+            }
+            var knowledge = data.knowledge || {};
+            var html = '';
+            if (knowledge.calls && knowledge.calls.length) {
+                knowledge.calls.forEach(function (call) {
+                    html += '<div class="chat-ref"><strong>工具调用</strong> ' + escapeHtml(call.name || 'knowledge_search')
+                        + ' · 检索词：' + escapeHtml(call.query || '-')
+                        + ' · 命中 ' + Number(call.count || 0) + ' 条</div>';
+                });
+            }
+            if (knowledge.items && knowledge.items.length) {
+                knowledge.items.forEach(function (item, index) {
+                    var snippet = String(item.content || '');
+                    if (snippet.length > 160) { snippet = snippet.slice(0, 160) + '…'; }
+                    html += '<div class="chat-ref"><strong>' + (index + 1) + '. ' + escapeHtml(item.title || '未命名片段') + '</strong>'
+                        + ' · ' + escapeHtml(item.kb_name || '')
+                        + ' · 分数 ' + Number(item.score || 0).toFixed(4)
+                        + '<br>' + escapeHtml(snippet) + '</div>';
+                });
+            }
+            if (knowledge.fallback_reason) {
+                html += '<div class="chat-ref">降级说明：' + escapeHtml(knowledge.fallback_reason) + '</div>';
+            }
+            if (html) {
+                $msg.append('<div class="chat-refs">' + html + '</div>');
+            }
+        }
+
+        $box.append($msg);
+        $box.scrollTop($box.prop('scrollHeight'));
+    }
+
+    function resetChat() {
+        chatHistory = [];
+        $('#chatMessages').html('<div class="chat-empty">输入问题并点击「发送」，这里会展示 AI 真实回复、检索方式与命中的参考资料</div>');
+    }
+
+    function sendChat() {
+        var $input = $('#chatInput');
+        var message = $.trim($input.val() || '');
+        if (!message) {
+            layer.msg('请输入要测试的问题', { icon: 0 });
+            return;
+        }
+
+        var $btn = $('#chatSendBtn');
+        if ($btn.hasClass('layui-btn-disabled')) { return; }
+
+        var kbId = parseInt($('select[name="chat_kb_id"]').val(), 10) || 0;
+        var payload = {
+            message: message,
+            kb_ids: kbId ? [kbId] : [],
+            mode: $('select[name="chat_mode"]').val() || 'prefetch',
+            model: $('select[name="chat_model"]').val() || '',
+            system_prompt: $.trim($('textarea[name="chat_system_prompt"]').val() || ''),
+            history: chatHistory.slice(-12)
+        };
+
+        $btn.addClass('layui-btn-disabled');
+        var loading = layer.load(2);
+        $.ajax({
+            url: '/api/admin/cmspro/knowledge/chat',
+            type: 'POST',
+            dataType: 'json',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            success: function (res) {
+                if (res.code === 0) {
+                    var data = res.data || {};
+                    chatHistory.push({ role: 'user', content: message });
+                    chatHistory.push({ role: 'assistant', content: data.answer || '' });
+                    appendChatMessage('user', message);
+                    appendChatMessage('assistant', data.answer || '', data);
+                    $input.val('');
+                } else {
+                    layer.msg(res.message || '对话失败', { icon: 2, time: 3000 });
+                }
+            },
+            error: apiError,
+            complete: function () {
+                layer.close(loading);
+                $btn.removeClass('layui-btn-disabled');
+            }
+        });
+    }
+
+    $('#chatSendBtn').on('click', sendChat);
+    $('#chatClearBtn').on('click', resetChat);
+    $('#chatInput').on('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            sendChat();
         }
     });
 });
