@@ -14,22 +14,13 @@ use Illuminate\Support\Facades\Log;
  * - Markdown 文档：knowledge:mddoc-sync
  * - 站点内容：knowledge:content-sync
  *
- * 任务的 Cron 表达式由连接器当前保存的自动同步频率换算；重复注册会更新已有任务的执行周期并重新启用。
+ * 任务的 Cron 表达式由连接器当前保存的自动同步频率与每天执行时间换算；重复注册会更新已有任务的执行周期并重新启用。
  */
 class ConnectorTaskService
 {
     public const TYPE_MDDOC = 'mddoc';
 
     public const TYPE_CONTENT = 'content';
-
-    /**
-     * 自动同步频率（分钟）→ Cron 表达式
-     */
-    public const CRON_BY_FREQUENCY = [
-        15 => '*/15 * * * *',
-        60 => '0 * * * *',
-        1440 => '0 0 * * *',
-    ];
 
     protected const DEFINITIONS = [
         self::TYPE_MDDOC => [
@@ -87,7 +78,7 @@ class ConnectorTaskService
      *
      * @return array{created:bool,updated:bool,task:array<string,mixed>,message:string}
      */
-    public function register(string $type, int $frequency): array
+    public function register(string $type, int $frequency, ?string $syncTime = null): array
     {
         $definition = $this->definition($type);
 
@@ -95,7 +86,11 @@ class ConnectorTaskService
             throw new \RuntimeException('任务管理应用（cmspro.taskmgr）未安装或未启用，无法注册定时任务');
         }
 
-        $cron = self::CRON_BY_FREQUENCY[$frequency] ?? null;
+        if ($frequency === 1440) {
+            $syncTime = ConnectorSchedule::normalizeTime($syncTime);
+        }
+
+        $cron = ConnectorSchedule::cronFor($frequency, $syncTime);
         if ($cron === null) {
             throw new \InvalidArgumentException('当前为仅手动同步，请先选择自动同步频率并保存配置后再注册到任务管理');
         }

@@ -12,6 +12,7 @@ use App\Models\BaseModel;
  * @property int         $id
  * @property string      $type
  * @property int         $sync_frequency
+ * @property string      $sync_time
  * @property \Illuminate\Support\Carbon|null $last_sync_at
  * @property string      $last_sync_status
  * @property string      $last_sync_message
@@ -52,6 +53,7 @@ class KnowledgeConnector extends BaseModel
     protected $fillable = [
         'type',
         'sync_frequency',
+        'sync_time',
         'last_sync_at',
         'last_sync_status',
         'last_sync_message',
@@ -60,6 +62,7 @@ class KnowledgeConnector extends BaseModel
 
     protected $casts = [
         'sync_frequency' => 'integer',
+        'sync_time' => 'string',
         'last_sync_at' => 'datetime:Y-m-d H:i:s',
         'last_stats' => 'array',
         'create_time' => 'datetime:Y-m-d H:i:s',

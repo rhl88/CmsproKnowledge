@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproKnowledge\Controllers\Admin;
 
 use App\Apps\CmsproKnowledge\Controllers\Admin\Concerns\AdminApi;
+use App\Apps\CmsproKnowledge\Services\ConnectorSchedule;
 use App\Apps\CmsproKnowledge\Services\ConnectorTaskService;
 use App\Apps\CmsproKnowledge\Services\ContentSyncService;
 use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
@@ -66,9 +67,12 @@ class ConnectorController
 
     public function markdownRegisterTask(): JsonResponse
     {
+        $connector = $this->markdownService->connector();
+
         return $this->registerTaskOf(
             ConnectorTaskService::TYPE_MDDOC,
-            (int) $this->markdownService->connector()->sync_frequency,
+            (int) $connector->sync_frequency,
+            (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME),
             'Markdown 文档'
         );
     }
@@ -80,9 +84,12 @@ class ConnectorController
 
     public function contentRegisterTask(): JsonResponse
     {
+        $connector = $this->contentService->connector();
+
         return $this->registerTaskOf(
             ConnectorTaskService::TYPE_CONTENT,
-            (int) $this->contentService->connector()->sync_frequency,
+            (int) $connector->sync_frequency,
+            (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME),
             '站点内容'
         );
     }
@@ -105,14 +112,14 @@ class ConnectorController
         }
     }
 
-    private function registerTaskOf(string $type, int $frequency, string $label): JsonResponse
+    private function registerTaskOf(string $type, int $frequency, string $syncTime, string $label): JsonResponse
     {
         if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
             return $this->deny();
         }
 
         try {
-            $result = $this->connectorTasks->register($type, $frequency);
+            $result = $this->connectorTasks->register($type, $frequency, $syncTime);
 
             return $this->ok([
                 'registered' => true,
@@ -155,6 +162,7 @@ class ConnectorController
         try {
             $panel = $service->saveConfig([
                 'sync_frequency' => (int) $request->input('sync_frequency', 0),
+                'sync_time' => $request->input('sync_time'),
                 'rules' => $rules,
             ]);
 

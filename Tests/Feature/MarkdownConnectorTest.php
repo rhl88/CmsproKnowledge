@@ -10,6 +10,7 @@ use App\Apps\CmsproKnowledge\Services\MarkdownSourceAdapter;
 use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
 use App\Apps\CmsproKnowledge\Tests\FakeMarkdownSourceAdapter;
 use App\Apps\CmsproKnowledge\Tests\KnowledgeTestCase;
+use Illuminate\Support\Carbon;
 
 /**
  * Markdown 文档连接器同步测试
@@ -285,6 +286,47 @@ class MarkdownConnectorTest extends KnowledgeTestCase
         $connector->save();
         $service->runScheduled();
         $this->assertSame(2, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+    }
+
+    public function test_每天同步按指定执行时间触发(): void
+    {
+        $this->actingAdmin();
+        $this->source->files = [
+            '系统文档/每日一.md' => "# 每日一\n\n每日定时文档一。",
+        ];
+
+        $service = $this->app->make(MarkdownSyncService::class);
+        $service->saveConfig(['sync_frequency' => 1440, 'sync_time' => '08:30']);
+
+        try {
+            // 当天执行时间之前不触发
+            Carbon::setTestNow(Carbon::parse('2026-12-23 08:00:00'));
+            $service->runScheduled();
+            $this->assertSame(0, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+
+            // 到达执行时间后触发一次
+            Carbon::setTestNow(Carbon::parse('2026-12-23 08:31:00'));
+            $service->runScheduled();
+            $this->assertSame(1, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+
+            // 当天已执行过，晚间不再重复触发
+            $this->source->files['系统文档/每日二.md'] = "# 每日二\n\n每日定时文档二。";
+            Carbon::setTestNow(Carbon::parse('2026-12-23 18:00:00'));
+            $service->runScheduled();
+            $this->assertSame(1, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+
+            // 次日执行时间之前仍不触发
+            Carbon::setTestNow(Carbon::parse('2026-12-24 08:29:00'));
+            $service->runScheduled();
+            $this->assertSame(1, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+
+            // 次日到达 08:30 再次触发
+            Carbon::setTestNow(Carbon::parse('2026-12-24 08:30:00'));
+            $service->runScheduled();
+            $this->assertSame(2, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_任务管理同步命令忽略频率节流执行一次同步(): void

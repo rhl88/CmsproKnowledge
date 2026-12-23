@@ -38,6 +38,10 @@ class ConnectorTaskTest extends KnowledgeTestCase
         $page->assertSee('layui-col-md4');
         $page->assertSee('定时任务');
         $page->assertSee('任务管理注册');
+        $page->assertSee('connectorDailyTimeRow', false);
+        $page->assertSee('contentConnectorDailyTimeRow', false);
+        $page->assertSee('connectorHour', false);
+        $page->assertSee('contentConnectorMinute', false);
         $page->assertSee('connectorRegisterTaskBtn', false);
         $page->assertSee('contentConnectorRegisterTaskBtn', false);
     }
@@ -147,6 +151,58 @@ class ConnectorTaskTest extends KnowledgeTestCase
             ->assertOk()
             ->assertJsonPath('data.registered', true)
             ->assertJsonPath('data.task.command', 'knowledge:content-sync');
+    }
+
+    public function test_每天同步支持选择执行时间并换算任务周期(): void
+    {
+        $this->actingAdmin();
+        $this->installTaskmgr();
+
+        $save = $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/config', [
+            'sync_frequency' => 1440,
+            'sync_time' => '08:30',
+            'rules' => [
+                ['source_path' => '系统文档', 'kb_id' => 0],
+                ['source_path' => '应用文档', 'kb_id' => 0],
+            ],
+        ]);
+        $save->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.connector.sync_frequency', 1440)
+            ->assertJsonPath('data.connector.sync_time', '08:30');
+
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/task/register')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.task.cron_expression', '30 8 * * *');
+
+        // 修改执行时间后重新注册：Cron 同步更新
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/config', [
+            'sync_frequency' => 1440,
+            'sync_time' => '21:05',
+            'rules' => [
+                ['source_path' => '系统文档', 'kb_id' => 0],
+                ['source_path' => '应用文档', 'kb_id' => 0],
+            ],
+        ])->assertOk()->assertJsonPath('data.connector.sync_time', '21:05');
+
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/task/register')
+            ->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.updated', true)
+            ->assertJsonPath('data.task.cron_expression', '5 21 * * *');
+
+        // 非法时间被拒绝
+        $invalid = $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/config', [
+            'sync_frequency' => 1440,
+            'sync_time' => '25:61',
+            'rules' => [
+                ['source_path' => '系统文档', 'kb_id' => 0],
+                ['source_path' => '应用文档', 'kb_id' => 0],
+            ],
+        ]);
+        $invalid->assertOk()->assertJsonPath('code', 40001);
+        $this->assertStringContainsString('时间格式不正确', (string) $invalid->json('message'));
     }
 
     protected function installTaskmgr(): void

@@ -53,6 +53,7 @@ class ContentSyncService
             ['type' => self::TYPE_CONTENT],
             [
                 'sync_frequency' => 0,
+                'sync_time' => ConnectorSchedule::DEFAULT_TIME,
                 'last_sync_status' => KnowledgeConnector::STATUS_NEVER,
                 'last_sync_message' => '',
             ]
@@ -119,6 +120,11 @@ class ContentSyncService
             throw new \InvalidArgumentException('自动同步频率不正确');
         }
 
+        $syncTimeInput = $data['sync_time'] ?? null;
+        $syncTime = ($syncTimeInput === null || $syncTimeInput === '')
+            ? (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME)
+            : ConnectorSchedule::normalizeTime($syncTimeInput);
+
         $normalizedRules = [];
         $rules = $data['rules'] ?? null;
         if (is_array($rules)) {
@@ -158,8 +164,9 @@ class ContentSyncService
             }
         }
 
-        DB::transaction(function () use ($connector, $frequency, $normalizedRules): void {
+        DB::transaction(function () use ($connector, $frequency, $syncTime, $normalizedRules): void {
             $connector->sync_frequency = $frequency;
+            $connector->sync_time = $syncTime;
             $connector->save();
 
             $sort = 0;
@@ -275,11 +282,12 @@ class ContentSyncService
             return;
         }
 
-        if (! $force && $connector->last_sync_status !== KnowledgeConnector::STATUS_RUNNING) {
-            if ($connector->last_sync_at !== null
-                && $connector->last_sync_at->diffInMinutes(now()) < $frequency) {
-                return;
-            }
+        if (! $force && ! ConnectorSchedule::isDue(
+            $connector,
+            $frequency,
+            (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME)
+        )) {
+            return;
         }
 
         $deadline = microtime(true) + max(1, $maxSeconds);
@@ -714,6 +722,7 @@ class ContentSyncService
 
         return [
             'sync_frequency' => (int) $connector->sync_frequency,
+            'sync_time' => (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME),
             'last_sync_at' => $connector->last_sync_at ? $connector->last_sync_at->format('Y-m-d H:i:s') : '',
             'last_sync_status' => (string) $connector->last_sync_status,
             'last_sync_status_label' => $connector->status_label,

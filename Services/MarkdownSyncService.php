@@ -53,6 +53,7 @@ class MarkdownSyncService
             ['type' => self::TYPE_MDDOC],
             [
                 'sync_frequency' => 0,
+                'sync_time' => ConnectorSchedule::DEFAULT_TIME,
                 'last_sync_status' => KnowledgeConnector::STATUS_NEVER,
                 'last_sync_message' => '',
             ]
@@ -130,7 +131,14 @@ class MarkdownSyncService
         if (! array_key_exists($frequency, self::FREQUENCY_OPTIONS)) {
             throw new \InvalidArgumentException('自动同步频率不正确');
         }
+
+        $syncTimeInput = $data['sync_time'] ?? null;
+        $syncTime = ($syncTimeInput === null || $syncTimeInput === '')
+            ? (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME)
+            : ConnectorSchedule::normalizeTime($syncTimeInput);
+
         $connector->sync_frequency = $frequency;
+        $connector->sync_time = $syncTime;
         $connector->save();
 
         $rules = $data['rules'] ?? null;
@@ -264,11 +272,12 @@ class MarkdownSyncService
             return;
         }
 
-        if (! $force && $connector->last_sync_status !== KnowledgeConnector::STATUS_RUNNING) {
-            if ($connector->last_sync_at !== null
-                && $connector->last_sync_at->diffInMinutes(now()) < $frequency) {
-                return;
-            }
+        if (! $force && ! ConnectorSchedule::isDue(
+            $connector,
+            $frequency,
+            (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME)
+        )) {
+            return;
         }
 
         $deadline = microtime(true) + max(1, $maxSeconds);
@@ -598,6 +607,7 @@ class MarkdownSyncService
 
         return [
             'sync_frequency' => (int) $connector->sync_frequency,
+            'sync_time' => (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME),
             'last_sync_at' => $connector->last_sync_at ? $connector->last_sync_at->format('Y-m-d H:i:s') : '',
             'last_sync_status' => (string) $connector->last_sync_status,
             'last_sync_status_label' => $connector->status_label,

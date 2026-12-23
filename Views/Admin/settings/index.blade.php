@@ -37,6 +37,9 @@
         .connector-task-code { font-family: Consolas, monospace; font-size: 12px; color: #1e9fff; background: #f5f5f5; padding: 0 4px; border-radius: 2px; }
         .connector-task-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
         .connector-task-actions .layui-btn { margin: 0; }
+        .connector-time-selects { display: flex; align-items: center; gap: 6px; }
+        .connector-time-selects > .layui-form-select { flex: 1; min-width: 0; }
+        .connector-time-sep { flex: 0 0 auto; color: #5f5f5f; }
         .connector-state { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
         .connector-state-text { font-size: 13px; color: #5f5f5f; }
         .connector-rules { max-height: 360px; overflow-y: auto; padding-right: 4px; }
@@ -79,6 +82,8 @@
     $connectorBases = is_array($connectorPanel['bases'] ?? null) ? $connectorPanel['bases'] : [];
     $connectorFrequency = is_array($connectorPanel['frequency_options'] ?? null) ? $connectorPanel['frequency_options'] : [];
     $currentFrequency = (int) ($connectorInfo['sync_frequency'] ?? 0);
+    $currentTime = (string) ($connectorInfo['sync_time'] ?? '00:00');
+    [$currentHour, $currentMinute] = array_pad(explode(':', $currentTime), 2, '00');
     $connectorStats = is_array($connectorInfo['last_stats'] ?? null) ? $connectorInfo['last_stats'] : [];
     $contentConnectorPanel = is_array($contentConnectorPanel ?? null) ? $contentConnectorPanel : [];
     $contentConnectorInstalled = ! empty($contentConnectorPanel['installed']);
@@ -87,6 +92,8 @@
     $contentConnectorBases = is_array($contentConnectorPanel['bases'] ?? null) ? $contentConnectorPanel['bases'] : [];
     $contentConnectorFrequency = is_array($contentConnectorPanel['frequency_options'] ?? null) ? $contentConnectorPanel['frequency_options'] : [];
     $currentContentFrequency = (int) ($contentConnectorInfo['sync_frequency'] ?? 0);
+    $currentContentTime = (string) ($contentConnectorInfo['sync_time'] ?? '00:00');
+    [$currentContentHour, $currentContentMinute] = array_pad(explode(':', $currentContentTime), 2, '00');
     $contentConnectorStats = is_array($contentConnectorInfo['last_stats'] ?? null) ? $contentConnectorInfo['last_stats'] : [];
     $taskmgrInstalled = ! empty($taskmgrInstalled ?? false);
 @endphp
@@ -230,18 +237,34 @@
                                                         <div class="connector-task-block">
                                                             <div class="connector-task-label">自动同步</div>
                                                             <div class="layui-form" lay-filter="connectorScheduleForm">
-                                                                <div class="layui-form-item" style="margin-bottom:0;">
+                                                                <div class="layui-form-item">
                                                                     <label class="layui-form-label">同步频率</label>
                                                                     <div class="layui-input-block">
-                                                                        <select id="connectorFrequency" name="sync_frequency" @if(! $canManage) disabled @endif>
+                                                                        <select id="connectorFrequency" name="sync_frequency" lay-filter="connectorFrequencySelect" @if(! $canManage) disabled @endif>
                                                                             @foreach($connectorFrequency as $minutes => $label)
                                                                                 <option value="{{ $minutes }}" @if((int) $minutes === $currentFrequency) selected @endif>{{ $label }}</option>
                                                                             @endforeach
                                                                         </select>
                                                                     </div>
                                                                 </div>
+                                                                <div class="layui-form-item" id="connectorDailyTimeRow" style="@if($currentFrequency !== 1440) display:none; @endif">
+                                                                    <label class="layui-form-label">执行时间</label>
+                                                                    <div class="layui-input-block connector-time-selects">
+                                                                        <select id="connectorHour" name="sync_hour" lay-search @if(! $canManage) disabled @endif>
+                                                                            @for($h = 0; $h < 24; $h++)
+                                                                                <option value="{{ sprintf('%02d', $h) }}" @if(sprintf('%02d', $h) === $currentHour) selected @endif>{{ sprintf('%02d', $h) }} 时</option>
+                                                                            @endfor
+                                                                        </select>
+                                                                        <span class="connector-time-sep">:</span>
+                                                                        <select id="connectorMinute" name="sync_minute" lay-search @if(! $canManage) disabled @endif>
+                                                                            @for($m = 0; $m < 60; $m++)
+                                                                                <option value="{{ sprintf('%02d', $m) }}" @if(sprintf('%02d', $m) === $currentMinute) selected @endif>{{ sprintf('%02d', $m) }} 分</option>
+                                                                            @endfor
+                                                                        </select>
+                                                                    </div>
+                                                                </div>
                                                             </div>
-                                                            <div class="connector-task-hint" style="margin-top:8px;">应用启用后内建 Laravel 调度任务 <span class="connector-task-code">cmspro.knowledge.mddoc-sync</span> 每分钟检查一次，按所选频率执行；修改频率后请点击左侧「保存配置」生效。</div>
+                                                            <div class="connector-task-hint" style="margin-top:8px;">应用启用后内建 Laravel 调度任务 <span class="connector-task-code">cmspro.knowledge.mddoc-sync</span> 每分钟检查一次，按所选频率执行（每天按执行时间触发）；修改频率或时间后请点击左侧「保存配置」生效。</div>
                                                         </div>
                                                         <div class="connector-task-block">
                                                             <div class="connector-task-label">任务管理注册</div>
@@ -255,7 +278,7 @@
                                                                         <i class="layui-icon layui-icon-link"></i> 前往任务管理
                                                                     </a>
                                                                 </div>
-                                                                <div class="connector-task-hint" style="margin-top:8px;">注册后由「任务管理」按已保存的自动同步频率调度并记录执行日志；已注册时再次点击会按当前频率更新执行周期。</div>
+                                                                <div class="connector-task-hint" style="margin-top:8px;">注册后由「任务管理」按已保存的自动同步频率调度（每天按所选执行时间）并记录执行日志；已注册时再次点击会按当前频率与时间更新执行周期。</div>
                                                             @else
                                                                 <div class="connector-task-hint">可将自动同步注册到「任务管理」（cmspro.taskmgr）统一调度并查看执行日志；当前未安装该应用。未注册时仍由应用内建 Laravel 调度执行，请确保服务器已配置 schedule:run。</div>
                                                                 <div class="connector-task-actions">
@@ -344,18 +367,34 @@
                                                         <div class="connector-task-block">
                                                             <div class="connector-task-label">自动同步</div>
                                                             <div class="layui-form" lay-filter="contentConnectorScheduleForm">
-                                                                <div class="layui-form-item" style="margin-bottom:0;">
+                                                                <div class="layui-form-item">
                                                                     <label class="layui-form-label">同步频率</label>
                                                                     <div class="layui-input-block">
-                                                                        <select id="contentConnectorFrequency" name="sync_frequency" @if(! $canManage) disabled @endif>
+                                                                        <select id="contentConnectorFrequency" name="sync_frequency" lay-filter="contentConnectorFrequencySelect" @if(! $canManage) disabled @endif>
                                                                             @foreach($contentConnectorFrequency as $minutes => $label)
                                                                                 <option value="{{ $minutes }}" @if((int) $minutes === $currentContentFrequency) selected @endif>{{ $label }}</option>
                                                                             @endforeach
                                                                         </select>
                                                                     </div>
                                                                 </div>
+                                                                <div class="layui-form-item" id="contentConnectorDailyTimeRow" style="@if($currentContentFrequency !== 1440) display:none; @endif">
+                                                                    <label class="layui-form-label">执行时间</label>
+                                                                    <div class="layui-input-block connector-time-selects">
+                                                                        <select id="contentConnectorHour" name="sync_hour" lay-search @if(! $canManage) disabled @endif>
+                                                                            @for($h = 0; $h < 24; $h++)
+                                                                                <option value="{{ sprintf('%02d', $h) }}" @if(sprintf('%02d', $h) === $currentContentHour) selected @endif>{{ sprintf('%02d', $h) }} 时</option>
+                                                                            @endfor
+                                                                        </select>
+                                                                        <span class="connector-time-sep">:</span>
+                                                                        <select id="contentConnectorMinute" name="sync_minute" lay-search @if(! $canManage) disabled @endif>
+                                                                            @for($m = 0; $m < 60; $m++)
+                                                                                <option value="{{ sprintf('%02d', $m) }}" @if(sprintf('%02d', $m) === $currentContentMinute) selected @endif>{{ sprintf('%02d', $m) }} 分</option>
+                                                                            @endfor
+                                                                        </select>
+                                                                    </div>
+                                                                </div>
                                                             </div>
-                                                            <div class="connector-task-hint" style="margin-top:8px;">应用启用后内建 Laravel 调度任务 <span class="connector-task-code">cmspro.knowledge.content-sync</span> 每分钟检查一次，按所选频率执行；修改频率后请点击左侧「保存配置」生效。</div>
+                                                            <div class="connector-task-hint" style="margin-top:8px;">应用启用后内建 Laravel 调度任务 <span class="connector-task-code">cmspro.knowledge.content-sync</span> 每分钟检查一次，按所选频率执行（每天按执行时间触发）；修改频率或时间后请点击左侧「保存配置」生效。</div>
                                                         </div>
                                                         <div class="connector-task-block">
                                                             <div class="connector-task-label">任务管理注册</div>
@@ -369,7 +408,7 @@
                                                                         <i class="layui-icon layui-icon-link"></i> 前往任务管理
                                                                     </a>
                                                                 </div>
-                                                                <div class="connector-task-hint" style="margin-top:8px;">注册后由「任务管理」按已保存的自动同步频率调度并记录执行日志；已注册时再次点击会按当前频率更新执行周期。</div>
+                                                                <div class="connector-task-hint" style="margin-top:8px;">注册后由「任务管理」按已保存的自动同步频率调度（每天按所选执行时间）并记录执行日志；已注册时再次点击会按当前频率与时间更新执行周期。</div>
                                                             @else
                                                                 <div class="connector-task-hint">可将自动同步注册到「任务管理」（cmspro.taskmgr）统一调度并查看执行日志；当前未安装该应用。未注册时仍由应用内建 Laravel 调度执行，请确保服务器已配置 schedule:run。</div>
                                                                 <div class="connector-task-actions">
@@ -422,6 +461,15 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
     });
 
     form.render();
+
+    function toggleConnectorDailyTime(prefix) {
+        var frequency = parseInt($('#' + prefix + 'Frequency').val(), 10) || 0;
+        $('#' + prefix + 'DailyTimeRow').toggle(frequency === 1440);
+    }
+    toggleConnectorDailyTime('connector');
+    toggleConnectorDailyTime('contentConnector');
+    form.on('select(connectorFrequencySelect)', function () { toggleConnectorDailyTime('connector'); });
+    form.on('select(contentConnectorFrequencySelect)', function () { toggleConnectorDailyTime('contentConnector'); });
 
     var extensionTabIndex = {{ $hasGroups ? count($groupList) : 1 }};
     element.on('tab(settingsTab)', function (data) {
@@ -602,8 +650,11 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                     kb_id: parseInt($(this).val(), 10) || 0
                 });
             });
+            var hour = String($section.find('select[name="sync_hour"]').val() || '00');
+            var minute = String($section.find('select[name="sync_minute"]').val() || '00');
             var payload = {
                 sync_frequency: parseInt($section.find('select[name="sync_frequency"]').val(), 10) || 0,
+                sync_time: hour + ':' + minute,
                 rules: rules
             };
 
@@ -671,11 +722,11 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                     + '，执行周期：<span class="connector-task-code">' + escapeTaskHtml(task.cron_expression) + '</span>';
                 if (task.next_run_at) { info += '，下次执行：' + escapeTaskHtml(task.next_run_at); }
                 if (task.last_run_at) { info += '，上次执行：' + escapeTaskHtml(task.last_run_at); }
-                info += '。再次点击将按当前保存的自动同步频率更新执行周期。';
+                info += '。再次点击将按当前保存的自动同步频率与执行时间更新执行周期。';
                 $info.html(info);
                 setTaskBtn('更新任务注册', 'layui-icon-ok');
             } else {
-                $info.text('未注册。点击下方按钮将当前保存的自动同步频率注册到「任务管理」，已注册则按当前频率更新执行周期。');
+                $info.text('未注册。点击下方按钮将当前保存的自动同步频率注册到「任务管理」（每天按所选执行时间），已注册则按当前频率与时间更新执行周期。');
                 setTaskBtn('一键注册到任务管理', 'layui-icon-add-1');
             }
         }
