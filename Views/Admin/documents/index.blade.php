@@ -13,6 +13,13 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
         }
+        .doc-list-tip { margin-bottom: 10px; font-size: 12px; color: #5f5f5f; }
+        .doc-preview { padding: 16px 20px; }
+        .doc-preview-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; margin-bottom: 12px; }
+        .doc-preview-meta div { font-size: 13px; color: #5f5f5f; }
+        .doc-preview-meta strong { margin-left: 4px; color: #000; font-weight: 500; }
+        .doc-preview-error { margin-bottom: 12px; padding: 8px 12px; border: 1px solid #ff5722; border-radius: 4px; color: #ff5722; font-size: 13px; }
+        .doc-preview-content { max-height: 330px; padding: 12px; overflow: auto; border: 1px solid #e6e6e6; border-radius: 4px; background: #f5f5f5; color: #000; font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
     </style>
     @include('cmspro.knowledge::Admin.partials.permission-script')
 </head>
@@ -78,6 +85,7 @@
                 </button>
             </div>
             @endif
+            <div class="doc-list-tip"><i class="layui-icon layui-icon-tips"></i> 双击文档行可预览详细信息</div>
             <table id="table" lay-filter="table"></table>
         </div>
     </div>
@@ -145,6 +153,54 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             closeBtn: 1,
             end: function () { reloadList(); },
             content: url
+        });
+    }
+
+    function openPreview(row) {
+        var loading = layer.load(2);
+        $.ajax({
+            url: '/api/admin/cmspro/knowledge/documents/' + row.id,
+            type: 'GET',
+            dataType: 'json',
+            success: function (res) {
+                layer.close(loading);
+                if (res.code !== 0) {
+                    layer.msg(res.message || '加载失败', { icon: 2, time: 2500 });
+                    return;
+                }
+                var d = res.data || {};
+                var html = '<div class="doc-preview">';
+                html += '<div class="doc-preview-meta">';
+                html += '<div>知识库<strong>' + escapeHtml(row.kb_name || '-') + '</strong></div>';
+                html += '<div>来源<strong>' + escapeHtml(d.source_label || '-') + '</strong></div>';
+                html += '<div>状态<strong>' + escapeHtml(d.status_label || d.status || '-') + '</strong></div>';
+                html += '<div>片段数<strong>' + escapeHtml(d.chunk_count) + '</strong></div>';
+                html += '<div>字符数<strong>' + escapeHtml(d.char_count) + '</strong></div>';
+                html += '<div>文件名<strong>' + escapeHtml(d.file_name || '-') + '</strong></div>';
+                html += '<div>最后索引<strong>' + escapeHtml(d.last_index_at || '-') + '</strong></div>';
+                html += '<div>创建时间<strong>' + escapeHtml(d.create_time || '-') + '</strong></div>';
+                html += '<div>更新时间<strong>' + escapeHtml(d.update_time || '-') + '</strong></div>';
+                html += '</div>';
+                if (d.error_message) {
+                    html += '<div class="doc-preview-error"><i class="layui-icon layui-icon-close-fill"></i> ' + escapeHtml(d.error_message) + '</div>';
+                }
+                html += '<div class="doc-preview-content">' + escapeHtml(d.content || '（无正文）') + '</div>';
+                html += '</div>';
+                layer.open({
+                    type: 1,
+                    title: '文档预览 - ' + escapeHtml(d.title || row.title || ''),
+                    area: ['660px', '620px'],
+                    shade: [0.5, '#000'],
+                    shadeClose: 0,
+                    closeBtn: 1,
+                    end: function () {},
+                    content: html
+                });
+            },
+            error: function (xhr) {
+                layer.close(loading);
+                apiError(xhr);
+            }
         });
     }
 
@@ -225,6 +281,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         var kbId = $('select[name="kb_id"]').val();
         if (kbId) { url += '?kb_id=' + encodeURIComponent(kbId); }
         openForm(url, '上传文档', ['575px', '420px']);
+    });
+
+    table.on('rowDouble(table)', function (obj) {
+        openPreview(obj.data || {});
     });
 
     table.on('tool(table)', function (obj) {

@@ -44,6 +44,18 @@ class AdminPageTest extends KnowledgeTestCase
         }
     }
 
+    public function test_文档列表支持双击行预览详情(): void
+    {
+        $this->actingAdmin();
+        $this->seedSetting();
+
+        $response = $this->get('/admin/cmspro/knowledge/documents');
+        $response->assertOk();
+        $response->assertSee('双击文档行可预览详细信息');
+        $response->assertSee("table.on('rowDouble(table)'", false);
+        $response->assertSee('openPreview', false);
+    }
+
     public function test_无权限访问后台页面返回403(): void
     {
         $this->actingPlainAdmin();
