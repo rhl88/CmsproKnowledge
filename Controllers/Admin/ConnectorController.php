@@ -60,14 +60,48 @@ class ConnectorController
         return $this->syncOf($this->contentService, '站点内容');
     }
 
-    public function markdownSyncSettings(): JsonResponse
+    public function syncSettings(): JsonResponse
     {
-        return $this->syncSettingsOf($this->markdownService);
+        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
+            return $this->deny();
+        }
+
+        $markdown = $this->markdownService->connector();
+        $content = $this->contentService->connector();
+
+        return $this->ok([
+            'sync_interval_ms' => max(
+                (int) ($markdown->sync_interval_ms ?? 0),
+                (int) ($content->sync_interval_ms ?? 0)
+            ),
+        ]);
     }
 
-    public function markdownSaveSyncSettings(Request $request): JsonResponse
+    public function saveSyncSettings(Request $request): JsonResponse
     {
-        return $this->saveSyncSettingsOf($this->markdownService, $request, 'Markdown 文档');
+        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
+            return $this->deny();
+        }
+
+        try {
+            $saved = $this->markdownService->saveSyncRules([
+                'sync_interval_ms' => $request->input('sync_interval_ms'),
+            ]);
+            // 同步间隔为全局规则，保存时同步写入全部同步源
+            $this->contentService->saveSyncRules([
+                'sync_interval_ms' => $saved['sync_interval_ms'] ?? 0,
+            ]);
+
+            return $this->ok([
+                'sync_interval_ms' => (int) ($saved['sync_interval_ms'] ?? 0),
+            ], '同步设置已保存');
+        } catch (\InvalidArgumentException $e) {
+            return $this->fail($e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('[cmspro.knowledge] 保存全局同步设置失败', ['error' => $e->getMessage()]);
+
+            return $this->fail('保存同步设置失败：' . $e->getMessage(), 50001);
+        }
     }
 
     public function markdownTaskStatus(): JsonResponse
@@ -87,16 +121,6 @@ class ConnectorController
         );
     }
 
-    public function contentSyncSettings(): JsonResponse
-    {
-        return $this->syncSettingsOf($this->contentService);
-    }
-
-    public function contentSaveSyncSettings(Request $request): JsonResponse
-    {
-        return $this->saveSyncSettingsOf($this->contentService, $request, '站点内容');
-    }
-
     public function contentTaskStatus(): JsonResponse
     {
         return $this->taskStatusOf(ConnectorTaskService::TYPE_CONTENT);
@@ -112,45 +136,6 @@ class ConnectorController
             (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME),
             '站点内容'
         );
-    }
-
-    private function syncSettingsOf(MarkdownSyncService|ContentSyncService $service): JsonResponse
-    {
-        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
-            return $this->deny();
-        }
-
-        $connector = $service->connector();
-
-        return $this->ok([
-            'sync_interval_ms' => (int) ($connector->sync_interval_ms ?? 0),
-        ]);
-    }
-
-    private function saveSyncSettingsOf(
-        MarkdownSyncService|ContentSyncService $service,
-        Request $request,
-        string $label
-    ): JsonResponse {
-        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
-            return $this->deny();
-        }
-
-        try {
-            $connector = $service->saveSyncRules([
-                'sync_interval_ms' => $request->input('sync_interval_ms'),
-            ]);
-
-            return $this->ok([
-                'sync_interval_ms' => (int) ($connector['sync_interval_ms'] ?? 0),
-            ], '同步规则已保存');
-        } catch (\InvalidArgumentException $e) {
-            return $this->fail($e->getMessage());
-        } catch (\Throwable $e) {
-            Log::error('[cmspro.knowledge] 保存' . $label . '同步规则失败', ['error' => $e->getMessage()]);
-
-            return $this->fail('保存同步规则失败：' . $e->getMessage(), 50001);
-        }
     }
 
     private function taskStatusOf(string $type): JsonResponse

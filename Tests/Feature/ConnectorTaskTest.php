@@ -40,6 +40,8 @@ class ConnectorTaskTest extends KnowledgeTestCase
         $page->assertSee('任务管理注册');
         $page->assertSee('同步设置');
         $page->assertSee('syncSettingsBtn', false);
+        $page->assertSee('全局生效');
+        $page->assertDontSee('同步来源');
         $page->assertSee('connectorDailyTimeRow', false);
         $page->assertSee('contentConnectorDailyTimeRow', false);
         $page->assertSee('connectorHour', false);
@@ -52,6 +54,8 @@ class ConnectorTaskTest extends KnowledgeTestCase
     {
         $this->actingPlainAdmin();
 
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/sync-settings')->assertStatus(403);
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/sync-settings')->assertStatus(403);
         $this->getJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings')->assertStatus(403);
         $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings')->assertStatus(403);
         $this->getJson('/api/admin/cmspro/knowledge/connectors/content/sync-settings')->assertStatus(403);
@@ -211,17 +215,17 @@ class ConnectorTaskTest extends KnowledgeTestCase
         $this->assertStringContainsString('时间格式不正确', (string) $invalid->json('message'));
     }
 
-    public function test_保存与读取两个连接器的同步间隔规则(): void
+    public function test_保存与读取全局同步间隔并应用到两个同步源(): void
     {
         $this->actingAdmin();
 
-        $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings', [
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/sync-settings', [
             'sync_interval_ms' => 350,
         ])->assertOk()
             ->assertJsonPath('code', 0)
             ->assertJsonPath('data.sync_interval_ms', 350);
 
-        $this->getJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings')
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/sync-settings')
             ->assertOk()
             ->assertJsonPath('data.sync_interval_ms', 350);
 
@@ -229,19 +233,36 @@ class ConnectorTaskTest extends KnowledgeTestCase
             'type' => 'mddoc',
             'sync_interval_ms' => 350,
         ]);
+        $this->assertDatabaseHas('app_cmspro_knowledge_connectors', [
+            'type' => 'content',
+            'sync_interval_ms' => 350,
+        ]);
 
+        // 通过任一连接器旧路径保存仍为全局规则，两个同步源同时更新
         $this->postJson('/api/admin/cmspro/knowledge/connectors/content/sync-settings', [
             'sync_interval_ms' => 1200,
         ])->assertOk()
             ->assertJsonPath('code', 0)
             ->assertJsonPath('data.sync_interval_ms', 1200);
 
-        $this->getJson('/api/admin/cmspro/knowledge/connectors/content/sync-settings')
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/sync-settings')
+            ->assertOk()
+            ->assertJsonPath('data.sync_interval_ms', 1200);
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings')
             ->assertOk()
             ->assertJsonPath('data.sync_interval_ms', 1200);
 
+        $this->assertDatabaseHas('app_cmspro_knowledge_connectors', [
+            'type' => 'mddoc',
+            'sync_interval_ms' => 1200,
+        ]);
+        $this->assertDatabaseHas('app_cmspro_knowledge_connectors', [
+            'type' => 'content',
+            'sync_interval_ms' => 1200,
+        ]);
+
         foreach ([-1, 10001, 'abc'] as $invalid) {
-            $response = $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings', [
+            $response = $this->postJson('/api/admin/cmspro/knowledge/connectors/sync-settings', [
                 'sync_interval_ms' => $invalid,
             ]);
             $response->assertOk()->assertJsonPath('code', 40001);

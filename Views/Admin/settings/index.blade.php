@@ -18,7 +18,8 @@
         .setting-card .layui-tab-title li { padding: 0 15px; }
         .setting-card .layui-tab-item { padding: 15px 0 0; }
         .extension-tabs { position: relative; margin-top: 0 !important; }
-        .extension-tabs > .layui-tab-title { padding-right: 100px; }
+        .extension-tabs > .layui-tab-title { padding-right: 100px; overflow: visible !important; white-space: nowrap; }
+        .extension-tabs > .layui-tab-title .layui-tab-bar { display: none !important; }
         .extension-sync-settings-btn { position: absolute; top: 6px; right: 0; z-index: 2; height: 28px; line-height: 28px; padding: 0 10px; margin: 0; }
         .sync-settings-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 4px 0 16px; }
         .sync-settings-actions .layui-btn { margin: 0; }
@@ -442,23 +443,14 @@
 
 <div id="syncSettingsDialog" style="display:none;">
     <div class="sync-settings-body" style="padding:18px 20px 0;">
-        <form class="sync-settings-form" lay-filter="syncSettingsForm" onsubmit="return false;">
-            <div class="layui-form-item">
-                <label class="layui-form-label">同步来源</label>
-                <div class="layui-input-block">
-                    <select name="sync_source" lay-filter="syncSettingsSource">
-                        <option value="mddoc">Markdown 文档同步</option>
-                        <option value="content">站点内容同步</option>
-                    </select>
-                </div>
-            </div>
+        <form class="sync-settings-form" onsubmit="return false;">
             <div class="layui-form-item">
                 <label class="layui-form-label">同步间隔</label>
                 <div class="layui-input-block">
                     <input type="number" name="sync_interval_ms" class="layui-input" min="0" max="10000" step="50" placeholder="毫秒，0 表示不等待" autocomplete="off">
                 </div>
             </div>
-            <div class="connector-task-hint">每处理完一篇需要同步的文档后等待指定毫秒数，用于降低向量模型请求频率，避免因请求过快被拒绝；0 表示不等待，范围 0~10000。未变化被跳过的文档不等待。</div>
+            <div class="connector-task-hint">全局生效，应用到所有同步源。每处理完一篇需要同步的文档后等待指定毫秒数，用于降低向量模型请求频率，避免因请求过快被拒绝；0 表示不等待，范围 0~10000。未变化被跳过的文档不等待。</div>
         </form>
         <div class="sync-settings-actions">
             <button type="button" class="layui-btn layui-btn-primary layui-btn-sm sync-settings-cancel">关闭</button>
@@ -814,21 +806,16 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
     bindConnectorTask('connector', '/api/admin/cmspro/knowledge/connectors/mddoc');
     bindConnectorTask('contentConnector', '/api/admin/cmspro/knowledge/connectors/content');
 
-    // ── 拓展功能：同步设置（请求间隔限流） ──────────────────────
-    var syncSettingsBase = {
-        mddoc: '/api/admin/cmspro/knowledge/connectors/mddoc',
-        content: '/api/admin/cmspro/knowledge/connectors/content'
-    };
+    // ── 拓展功能：同步设置（全局请求间隔限流，应用到所有同步源） ──
+    var syncSettingsUrl = '/api/admin/cmspro/knowledge/connectors/sync-settings';
     var syncSettingsLayerBody = null;
-    var syncSettingsSource = 'mddoc';
 
-    function loadSyncSettings(source) {
+    function loadSyncSettings() {
         if (!syncSettingsLayerBody) { return; }
-        syncSettingsSource = source;
         var $input = syncSettingsLayerBody.find('input[name="sync_interval_ms"]');
         $input.val(0);
         $.ajax({
-            url: syncSettingsBase[source] + '/sync-settings',
+            url: syncSettingsUrl,
             type: 'GET',
             dataType: 'json',
             success: function (res) {
@@ -847,10 +834,6 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
     $('#syncSettingsBtn').on('click', function () {
         if ($(this).hasClass('layui-btn-disabled') || $(this).prop('disabled')) { return; }
 
-        var activeIndex = $('.extension-tabs > .layui-tab-title > li.layui-this').index();
-        var initialSource = activeIndex === 1 ? 'content' : 'mddoc';
-        syncSettingsSource = initialSource;
-
         layer.open({
             type: 1,
             title: '同步设置',
@@ -862,14 +845,11 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
             success: function (layero, index) {
                 syncSettingsLayerBody = $(layero).find('.sync-settings-body');
                 var $body = syncSettingsLayerBody;
-                $body.find('form.sync-settings-form').addClass('layui-form');
-                $body.find('select[name="sync_source"]').val(initialSource);
-                form.render('select', 'syncSettingsForm');
                 if (!taskCanManage) {
                     $body.find('input[name="sync_interval_ms"]').prop('disabled', true);
                     $body.find('.sync-settings-save').addClass('layui-btn-disabled').prop('disabled', true);
                 }
-                loadSyncSettings(initialSource);
+                loadSyncSettings();
 
                 $body.find('.sync-settings-cancel').on('click', function () {
                     layer.close(index);
@@ -887,7 +867,7 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
 
                     $saveBtn.addClass('layui-btn-disabled').prop('disabled', true);
                     $.ajax({
-                        url: syncSettingsBase[syncSettingsSource] + '/sync-settings',
+                        url: syncSettingsUrl,
                         type: 'POST',
                         dataType: 'json',
                         contentType: 'application/json',
@@ -912,12 +892,6 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                 syncSettingsLayerBody = null;
             }
         });
-    });
-
-    form.on('select(syncSettingsSource)', function (data) {
-        if (syncSettingsLayerBody) {
-            loadSyncSettings(data.value);
-        }
     });
 });
 </script>

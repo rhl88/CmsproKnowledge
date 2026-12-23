@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.5.0 |
+| 应用版本 | 1.5.1 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 | 适用框架 | CmsPro v5（Laravel 13.8 + PHP 8.3） |
@@ -49,8 +49,8 @@ AI 知识库是 CMSPRO 的通用知识检索底座，负责资料管理、文本
 - 分批执行：每批最多 25 篇，接口返回 `progress`（offset/total/percent/done）与统计（created/updated/skipped/missing/failed），设置页前端自动循环调用直至完成并显示进度条。
 - 手动与定时：支持「立即同步」与「仅手动同步 / 每 15 分钟 / 每小时 / 每天」；选择「每天」时可下拉选择执行时间（时 00~23、分 00~59，默认 `00:00`），内建调度在到达当天执行时间且当天未执行时触发；`ServiceProvider` 注册每分钟调度检查，按频率/执行时间与断点续跑（单次最多约 45 秒）。需要站点已配置 `schedule:run` 计划任务。子 Tab 右侧「定时任务」卡片可一键将自动同步注册到任务管理（`cmspro.taskmgr`）：按已保存频率换算任务 Cron（15 分钟 `*/15 * * * *`、每小时 `0 * * * *`、每天按执行时间如 08:30 → `30 8 * * *`），重复注册复用同一任务并更新周期，对应 Artisan 命令 `knowledge:mddoc-sync`；「仅手动同步」不可注册，未安装任务管理时显示引导提示。
 - 源缺失感知：检索命中向量或关键词时会校验同步文档源文件是否仍存在，读取不到立即排除；同步结束时对不在当前文件列表的同步文档标记 `source_missing`、清理向量并刷新计数；源文件恢复后再次同步自动重新索引恢复。
-- 接口：`GET /connectors/mddoc`、`POST /connectors/mddoc/config`、`POST /connectors/mddoc/sync`、`GET/POST /connectors/mddoc/sync-settings`、`GET /connectors/mddoc/task`、`POST /connectors/mddoc/task/register`。
-- 同步间隔限流：可通过子 Tab 标题栏右侧「同步设置」配置每篇同步间隔（毫秒，0~10000），每处理完一篇实际同步文档后等待，降低向量模型调用频率。
+- 接口：`GET /connectors/mddoc`、`POST /connectors/mddoc/config`、`POST /connectors/mddoc/sync`、`GET /connectors/mddoc/task`、`POST /connectors/mddoc/task/register`。
+- 同步间隔限流：子 Tab 标题栏右侧「同步设置」配置全局每篇同步间隔（毫秒，0~10000），统一应用到所有同步源，每处理完一篇实际同步文档后等待，降低向量模型调用频率。
 
 ### 2.2 站点内容连接器同步（设置页「拓展功能 → 站点内容同步」）
 
@@ -59,8 +59,8 @@ AI 知识库是 CMSPRO 的通用知识检索底座，负责资料管理、文本
 - 内容整理：读取标题、摘要、HTML 正文与关键词，正文剥离脚本/样式/标签并保留段落换行，整合摘要与关键词写入知识库文档；同步文档来源为「站点内容」，只读不可编辑/删除。
 - 增量与分批：按 `document_key = content_{内容ID}` 定位，内容摘要、标题或分类路径变化才更新；每批最多 25 篇，接口返回进度与统计，支持「立即同步」与可配置定时同步。
 - 源缺失感知：检索命中前实时校验内容是否仍为已发布状态，不满足立即排除；同步完成时对不在已发布列表的同步文档标记 `source_missing`、清理向量并刷新计数，重新发布后再次同步自动恢复。
-- 同步间隔限流：子 Tab 标题栏同行最右侧「同步设置」按钮可打开弹窗，选择「Markdown 文档同步 / 站点内容同步」并设置每篇同步间隔（毫秒，0~10000，默认 0）；每篇实际执行索引/向量化的文档处理完后等待指定时间，跳过未变文档不等待，用于避免向量模型请求频率过高被拒绝。
-- 接口：`GET /connectors/content`、`POST /connectors/content/config`、`POST /connectors/content/sync`、`GET/POST /connectors/content/sync-settings`、`GET /connectors/content/task`、`POST /connectors/content/task/register`。
+- 全局同步设置：子 Tab 标题栏同行最右侧「同步设置」按钮打开弹窗，仅需设置全局「同步间隔（毫秒，0~10000，默认 0）」，保存后同时应用到 Markdown 文档同步与站点内容同步；每篇实际执行索引/向量化的文档处理完后等待指定时间，跳过未变文档不等待，用于避免向量模型请求频率过高被拒绝。
+- 接口：`GET/POST /connectors/sync-settings`（全局同步设置）；`GET /connectors/content`、`POST /connectors/content/config`、`POST /connectors/content/sync`、`GET /connectors/content/task`、`POST /connectors/content/task/register`。
 - 定时任务注册：子 Tab 右侧「定时任务」卡片支持按当前保存的自动同步频率（每天按所选执行时间）将任务注册/更新到任务管理（`cmspro.taskmgr`），对应 Artisan 命令 `knowledge:content-sync`；与 Markdown 连接器共用注册规则（仅手动不可注册、已注册则更新 Cron、未安装任务管理时显示引导）。
 
 ### 3. 检索测试

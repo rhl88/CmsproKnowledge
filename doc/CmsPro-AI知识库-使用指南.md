@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.5.0 |
+| 应用版本 | 1.5.1 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 | 官方安装教程 | https://www.cmspro.cn/help/2 |
@@ -30,7 +30,7 @@
 | 片段重叠 | 100 | 相邻片段重叠字符数，0 ~ 500 |
 | 召回数量 | 5 | 检索默认返回的片段数量，1 ~ 20 |
 
-应用设置页顶部提供「检索设置」与「拓展功能」两个 Tab；「拓展功能」内再以子 Tab 分别展示「Markdown 文档同步」与「站点内容同步」。每个子 Tab 内采用左右布局：左侧为映射规则与同步配置，右侧为「定时任务」卡片（自动同步频率与注册到任务管理）；子 Tab 标题栏同行最右侧提供「同步设置」按钮，可在弹窗中选择同步来源并设置「同步间隔（毫秒）」以限制向量模型请求频率。同步配置与状态独立于检索设置保存，不影响「检索设置」中的配置项，详见「3.1 同步 Markdown 文档（拓展功能）」「3.2 关联内容管理（站点内容同步）」。
+应用设置页顶部提供「检索设置」与「拓展功能」两个 Tab；「拓展功能」内再以子 Tab 分别展示「Markdown 文档同步」与「站点内容同步」。每个子 Tab 内采用左右布局：左侧为映射规则与同步配置，右侧为「定时任务」卡片（自动同步频率与注册到任务管理）；子 Tab 标题栏同行最右侧提供「同步设置」按钮，弹窗内配置全局「同步间隔（毫秒）」，统一应用到所有同步源，用于限制向量模型请求频率。同步配置与状态独立于检索设置保存，不影响「检索设置」中的配置项，详见「3.1 同步 Markdown 文档（拓展功能）」「3.2 关联内容管理（站点内容同步）」。
 
 ## 三、操作流程
 
@@ -127,15 +127,13 @@
 | GET | `/connectors/mddoc` | 读取 Markdown 文档连接器状态、映射规则与同步统计 |
 | POST | `/connectors/mddoc/config` | 保存同步频率、每天执行时间与映射目标（`sync_frequency`、`sync_time` HH:MM、`rules`） |
 | POST | `/connectors/mddoc/sync` | 立即同步一批（每次最多 25 篇，循环调用直到 `progress.done=true`） |
-| GET | `/connectors/mddoc/sync-settings` | 读取 Markdown 文档同步规则（`sync_interval_ms` 每篇间隔毫秒） |
-| POST | `/connectors/mddoc/sync-settings` | 保存 Markdown 文档同步规则（`sync_interval_ms` 0~10000） |
+| GET | `/connectors/sync-settings` | 读取全局同步设置（`sync_interval_ms` 每篇间隔毫秒） |
+| POST | `/connectors/sync-settings` | 保存全局同步设置（`sync_interval_ms` 0~10000，同时应用到 Markdown 文档同步与站点内容同步） |
 | GET | `/connectors/mddoc/task` | 查询 Markdown 文档自动同步在任务管理中的注册状态与执行周期 |
 | POST | `/connectors/mddoc/task/register` | 将 Markdown 文档自动同步注册/更新到任务管理（按已保存的同步频率换算 Cron） |
 | GET | `/connectors/content` | 读取站点内容连接器状态、顶层分类映射规则与同步统计 |
 | POST | `/connectors/content/config` | 保存站点内容同步频率、每天执行时间与分类映射（`sync_frequency`、`sync_time` HH:MM、`rules`，来源为 `*` 或 `category:{id}`） |
 | POST | `/connectors/content/sync` | 立即同步一批内容（每次最多 25 篇，循环调用直到 `progress.done=true`） |
-| GET | `/connectors/content/sync-settings` | 读取站点内容同步规则（`sync_interval_ms` 每篇间隔毫秒） |
-| POST | `/connectors/content/sync-settings` | 保存站点内容同步规则（`sync_interval_ms` 0~10000） |
 | GET | `/connectors/content/task` | 查询站点内容自动同步在任务管理中的注册状态与执行周期 |
 | POST | `/connectors/content/task/register` | 将站点内容自动同步注册/更新到任务管理（按已保存的同步频率换算 Cron） |
 
@@ -171,7 +169,7 @@
 
 **8. 同步时提示模型请求频率过高 / 被限流怎么办？**
 
-在「应用设置 → 拓展功能」子 Tab 标题栏右侧点击「同步设置」，选择对应同步来源（Markdown 文档同步 / 站点内容同步），填写「同步间隔（毫秒）」，例如 `500` 表示每篇实际执行索引/向量化的文档处理完后等待约 0.5 秒再处理下一篇；范围 0~10000，0 表示不等待。未变化被跳过的文档不会等待。建议从 300~1000 毫秒开始根据模型限流情况调整，保存后重新点击「立即同步」即可生效。
+在「应用设置 → 拓展功能」子 Tab 标题栏右侧点击「同步设置」，填写全局「同步间隔（毫秒）」（无需选择同步源，统一应用到 Markdown 文档同步与站点内容同步），例如 `500` 表示每篇实际执行索引/向量化的文档处理完后等待约 0.5 秒再处理下一篇；范围 0~10000，0 表示不等待。未变化被跳过的文档不会等待。建议从 300~1000 毫秒开始根据模型限流情况调整，保存后重新点击「立即同步」即可生效。
 
 **8. 为什么同步过来的文档不能编辑或删除？**
 
