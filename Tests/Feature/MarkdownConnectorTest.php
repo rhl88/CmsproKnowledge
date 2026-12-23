@@ -36,6 +36,9 @@ class MarkdownConnectorTest extends KnowledgeTestCase
         $response->assertOk();
         $response->assertSee('拓展功能');
         $response->assertSee('Markdown 文档同步');
+        $response->assertSee('lay-filter="settingsTab"', false);
+        $response->assertSee('lay-filter="extensionTab"', false);
+        $response->assertDontSee('layui-col-md3');
         $response->assertSee('系统文档');
         $response->assertSee('应用文档');
         $response->assertSee('立即同步');

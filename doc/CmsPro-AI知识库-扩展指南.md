@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.3.0 |
+| 应用版本 | 1.3.1 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 
@@ -148,7 +148,7 @@ $result = app(KnowledgeSearchService::class)->search($question, [$kbId], ['limit
 - 参考 `MarkdownSourceAdapter` + `MarkdownSyncService` 结构：来源适配器负责列文件/读正文/校验存在性，同步服务负责路径前缀映射、`document_key` 稳定标识、内容摘要增量跳过、分批断点与源缺失标记。
 - 新增来源时可在 `app_cmspro_knowledge_connectors.type` 扩展连接器类型，并复用 `KnowledgeDocumentService::indexDocument()` 与 `VectorGateway::forgetDocument()`；同步文档建议在 `source_type` 标识来源并在 `isReadOnly()` 中纳入只读保护。
 - 定时任务复用 `ServiceProvider::registerSchedule()` 的 `Schedule::call()` 模式；映射规则沿用 `app_cmspro_knowledge_connector_rules`，按最长路径前缀匹配。
-- 连接器配置通过 `GET/POST /api/admin/cmspro/knowledge/connectors/{type}*` 管理，设置页右侧「拓展功能」卡片承载 UI 与同步进度。
+- 连接器配置通过 `GET/POST /api/admin/cmspro/knowledge/connectors/{type}*` 管理，设置页顶部「拓展功能」Tab 下的对应子 Tab 承载 UI 与同步进度。
 
 ### 3. 自定义切片策略
 
@@ -191,3 +191,4 @@ php artisan test app/Apps/CmsproKnowledge/Tests
 | 1.2.8 | 2026-12-23 | 文档管理「上传文档」右侧新增「批量索引」：弹窗按索引状态（待索引 / 索引失败 / 关键词模式 / 已索引强制重建 / 全部可索引）批量重建，支持按当前知识库过滤、游标分批与进度/失败统计；新增 `POST /api/admin/cmspro/knowledge/documents/batch-reindex` 与 `KnowledgeDocumentService::batchReindex()` |
 | 1.2.9 | 2026-12-23 | 修复大知识库对话测试内存耗尽：关键词检索改为先取候选文档 ID 再每批 5 篇加载正文评分，避免一次载入最多 200 篇大文档；同步 AI 基座 1.4.21 将向量检索改为分块扫描并仅保留高分候选 |
 | 1.3.0 | 2026-12-23 | 设置页「拓展功能」新增站点内容连接器：关联系统内容管理 `contents` 已发布内容，按顶层内容分类映射（`*` + `category:{id}`）到知识库，HTML 转纯文本并整合摘要/关键词，支持手动分批与定时同步、源缺失标记、检索实时排除与只读保护；新增内容连接器 API 与 `ContentSourceAdapter` / `ContentSyncService` |
+| 1.3.1 | 2026-12-23 | 优化应用设置页布局：取消左右分栏，改为顶部 Tab「检索设置」+「拓展功能」；「拓展功能」内部以子 Tab 展示「Markdown 文档同步」与「站点内容同步」，保存设置栏仅在「检索设置」显示 |

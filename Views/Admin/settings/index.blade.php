@@ -17,17 +17,19 @@
         .setting-card .layui-tab { margin: 0; }
         .setting-card .layui-tab-title li { padding: 0 15px; }
         .setting-card .layui-tab-item { padding: 15px 0 0; }
+        .extension-tabs { margin-top: 0 !important; }
+        .extension-tabs .layui-tab-title li { padding: 0 12px; }
+        .extension-tabs > .layui-tab-content > .layui-tab-item { padding-top: 12px; }
         .layui-form-label { white-space: nowrap; }
         .field-tips { font-size: 14px; color: #5f5f5f; cursor: help; margin-left: 4px; vertical-align: middle; }
         .field-tips:hover { color: #1e9fff; }
         .save-bar { position: fixed; bottom: 0; left: 0; right: 0; height: 52px; background: #fff; border-top: 1px solid #e6e6e6; z-index: 999; text-align: right; }
         .save-bar .button-container { display: inline-block; padding-right: 15px; }
         .save-bar .button-container button { margin-left: 10px; }
-        .connector-card { background: #fff; border-radius: var(--global-border-radius); padding: 0 15px 15px; }
-        .connector-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 10px; border-bottom: 1px solid #e6e6e6; }
-        .connector-title { font-size: 15px; font-weight: 600; color: #000; }
-        .connector-section + .connector-section { margin-top: 16px; padding-top: 16px; border-top: 1px dashed #e6e6e6; }
-        .connector-rules { max-height: 280px; overflow-y: auto; }
+        .connector-pane { padding: 0 0 5px; }
+        .connector-state { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+        .connector-state-text { font-size: 13px; color: #5f5f5f; }
+        .connector-rules { max-height: 360px; overflow-y: auto; padding-right: 4px; }
         .connector-rule-label { overflow: hidden; text-overflow: ellipsis; }
         .connector-sub { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
         .connector-sub-name { font-size: 14px; font-weight: 600; color: #000; }
@@ -36,8 +38,8 @@
         .connector-badge-off { background: #f5f5f5; color: #ff5722; border: 1px solid #ff5722; }
         .connector-desc { margin: 8px 0 12px; font-size: 12px; line-height: 20px; color: #5f5f5f; }
         .connector-note { margin-bottom: 10px; padding: 8px 10px; border-radius: 4px; background: #f5f5f5; color: #ff5722; font-size: 12px; line-height: 19px; }
-        .connector-card .layui-form-item { margin-bottom: 8px; }
-        .connector-card .layui-form-label { font-size: 12px; color: #5f5f5f; text-align: left; }
+        .connector-pane .layui-form-item { margin-bottom: 8px; }
+        .connector-pane .layui-form-label { font-size: 12px; color: #5f5f5f; text-align: left; }
         .connector-actions { display: flex; gap: 8px; margin-top: 10px; }
         .connector-actions .layui-btn { flex: 1; margin: 0; padding: 0 8px; }
         .connector-progress { margin-top: 12px; }
@@ -78,26 +80,33 @@
     $contentConnectorStats = is_array($contentConnectorInfo['last_stats'] ?? null) ? $contentConnectorInfo['last_stats'] : [];
 @endphp
 <div class="pear-container">
-    <div class="layui-row layui-col-space15">
-        <div class="layui-col-md9 layui-col-sm12">
+    <div class="layui-row">
+        <div class="layui-col-md12">
             <div class="setting-card">
-                @if(! $hasGroups)
-                    <div style="padding: 40px 0;text-align:center;color:#5f5f5f;">
-                        <i class="layui-icon layui-icon-set" style="display:block;font-size:48px;color:#5f5f5f;margin-bottom:10px;"></i>
-                        尚未初始化应用配置，请重新安装或升级应用后再试。
-                    </div>
-                @else
-                <form class="layui-form" lay-filter="settingsForm" onsubmit="return false;">
-                    <div class="layui-tab layui-tab-brief" lay-filter="settingsTab">
-                        <ul class="layui-tab-title">
+                <div class="layui-tab layui-tab-brief" lay-filter="settingsTab">
+                    <ul class="layui-tab-title">
+                        @if($hasGroups)
                             @foreach($groupList as $gi => $group)
                                 <li class="@if($gi === 0) layui-this @endif">{{ $group['title'] }}</li>
                             @endforeach
-                        </ul>
-                        <div class="layui-tab-content">
-                            @foreach($groupList as $gi => $group)
-                            <div class="layui-tab-item @if($gi === 0) layui-show @endif">
-                                @foreach($group['items'] as $item)
+                        @else
+                            <li class="layui-this">检索设置</li>
+                        @endif
+                        <li>拓展功能</li>
+                    </ul>
+                    <div class="layui-tab-content">
+                        @if(! $hasGroups)
+                        <div class="layui-tab-item layui-show">
+                            <div style="padding: 40px 0;text-align:center;color:#5f5f5f;">
+                                <i class="layui-icon layui-icon-set" style="display:block;font-size:48px;color:#5f5f5f;margin-bottom:10px;"></i>
+                                尚未初始化应用配置，请重新安装或升级应用后再试。
+                            </div>
+                        </div>
+                        @else
+                        @foreach($groupList as $gi => $group)
+                        <div class="layui-tab-item @if($gi === 0) layui-show @endif">
+                            <div class="layui-form" lay-filter="settingsForm">
+                            @foreach($group['items'] as $item)
                                     @php
                                         $name = $item['name'];
                                         $value = (string) ($item['value'] ?? '');
@@ -127,29 +136,27 @@
                                     </div>
                                 @endforeach
                             </div>
-                            @endforeach
                         </div>
-                    </div>
-                </form>
-                @endif
-            </div>
-        </div>
-        <div class="layui-col-md3 layui-col-sm12">
-            <div class="connector-card">
-                <div class="connector-head">
-                    <span class="connector-title">拓展功能</span>
-                    <i class="layui-icon layui-icon-app" style="color:#5f5f5f;"></i>
-                </div>
-                <div class="connector-section">
-                    <div class="connector-sub">
-                        <span class="connector-sub-name">Markdown 文档同步</span>
-                        @if($connectorInstalled)
-                            <span class="connector-badge connector-badge-on">已启用</span>
-                        @else
-                            <span class="connector-badge connector-badge-off">未启用</span>
+                        @endforeach
                         @endif
-                    </div>
-                    <div class="connector-desc">连接「Markdown文档」应用，将目录树按一级目录映射同步为知识库文档；同步文档只读，修改请回原文档应用。</div>
+                        <div class="layui-tab-item">
+                            <div class="layui-tab layui-tab-brief extension-tabs" lay-filter="extensionTab">
+                                <ul class="layui-tab-title">
+                                    <li class="layui-this">Markdown 文档同步</li>
+                                    <li>站点内容同步</li>
+                                </ul>
+                                <div class="layui-tab-content">
+                                    <div class="layui-tab-item layui-show">
+                                        <div class="connector-pane">
+                                            <div class="connector-state">
+                                                <span class="connector-state-text">连接状态</span>
+                                                @if($connectorInstalled)
+                                                    <span class="connector-badge connector-badge-on">已启用</span>
+                                                @else
+                                                    <span class="connector-badge connector-badge-off">未启用</span>
+                                                @endif
+                                            </div>
+                                            <div class="connector-desc">连接「Markdown文档」应用，将目录树按一级目录映射同步为知识库文档；同步文档只读，修改请回原文档应用。</div>
                     @if(! $connectorInstalled)
                         <div class="connector-note">未检测到已启用的「Markdown文档」应用，同步暂不可用，请先安装并启用该应用。</div>
                     @endif
@@ -207,18 +214,19 @@
                         <div class="connector-status-detail" id="connectorStatsDetail">新增 {{ (int) ($connectorStats['created'] ?? 0) }} · 更新 {{ (int) ($connectorStats['updated'] ?? 0) }} · 跳过 {{ (int) ($connectorStats['skipped'] ?? 0) }} · 源缺失 {{ (int) ($connectorStats['missing'] ?? 0) }} · 失败 {{ (int) ($connectorStats['failed'] ?? 0) }}</div>
                         <div class="connector-status-detail" id="connectorMessage">{{ ($connectorInfo['last_sync_message'] ?? '') !== '' ? $connectorInfo['last_sync_message'] : '—' }}</div>
                     </div>
-                </div>
-
-                <div class="connector-section">
-                    <div class="connector-sub">
-                        <span class="connector-sub-name">站点内容同步</span>
-                        @if($contentConnectorInstalled)
-                            <span class="connector-badge connector-badge-on">已启用</span>
-                        @else
-                            <span class="connector-badge connector-badge-off">未启用</span>
-                        @endif
-                    </div>
-                    <div class="connector-desc">关联「内容管理」中的已发布内容，按内容分类映射同步为知识库文档；草稿、下线或删除的内容同步时标记源缺失，同步文档只读，修改请回内容管理。</div>
+                                        </div>
+                                    </div>
+                                    <div class="layui-tab-item">
+                                        <div class="connector-pane">
+                                            <div class="connector-state">
+                                                <span class="connector-state-text">连接状态</span>
+                                                @if($contentConnectorInstalled)
+                                                    <span class="connector-badge connector-badge-on">已启用</span>
+                                                @else
+                                                    <span class="connector-badge connector-badge-off">未启用</span>
+                                                @endif
+                                            </div>
+                                            <div class="connector-desc">关联「内容管理」中的已发布内容，按内容分类映射同步为知识库文档；草稿、下线或删除的内容同步时标记源缺失，同步文档只读，修改请回内容管理。</div>
                     @if(! $contentConnectorInstalled)
                         <div class="connector-note">未检测到可用的内容管理数据表，站点内容同步暂不可用。</div>
                     @endif
@@ -278,6 +286,12 @@
                         <div class="connector-status-detail" id="contentConnectorStatsDetail">新增 {{ (int) ($contentConnectorStats['created'] ?? 0) }} · 更新 {{ (int) ($contentConnectorStats['updated'] ?? 0) }} · 跳过 {{ (int) ($contentConnectorStats['skipped'] ?? 0) }} · 源缺失 {{ (int) ($contentConnectorStats['missing'] ?? 0) }} · 失败 {{ (int) ($contentConnectorStats['failed'] ?? 0) }}</div>
                         <div class="connector-status-detail" id="contentConnectorMessage">{{ ($contentConnectorInfo['last_sync_message'] ?? '') !== '' ? $contentConnectorInfo['last_sync_message'] : '—' }}</div>
                     </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -298,7 +312,7 @@
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
 layui.use(['form', 'layer', 'jquery', 'element'], function () {
-    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+    var form = layui.form, layer = layui.layer, $ = layui.jquery, element = layui.element;
     $.ajaxSetup({
         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
         statusCode: {
@@ -312,6 +326,11 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
     });
 
     form.render();
+
+    var extensionTabIndex = {{ $hasGroups ? count($groupList) : 1 }};
+    element.on('tab(settingsTab)', function (data) {
+        $('.save-bar').toggle(data.index !== extensionTabIndex);
+    });
 
     $(document).on('mouseenter', '.field-tips', function () {
         var $icon = $(this);
@@ -479,7 +498,7 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
             var $btn = $(this);
             if ($btn.hasClass('layui-btn-disabled')) { return; }
 
-            var $section = $btn.closest('.connector-section');
+            var $section = $btn.closest('.connector-pane');
             var rules = [];
             $section.find('[data-rule-path]').each(function () {
                 rules.push({
