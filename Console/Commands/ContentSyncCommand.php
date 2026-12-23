@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Apps\CmsproKnowledge\Console\Commands;
+
+use App\Apps\CmsproKnowledge\Services\ContentSyncService;
+use Illuminate\Console\Command;
+
+/**
+ * AI 知识库 · 站点内容定时同步命令
+ *
+ * 可由任务管理（cmspro.taskmgr）Artisan 任务调度执行。
+ * 与内建调度不同：忽略「距上次同步是否满足频率」节流，但自动同步频率为「仅手动同步」时不执行。
+ */
+class ContentSyncCommand extends Command
+{
+    protected $signature = 'knowledge:content-sync';
+
+    protected $description = '按自动同步频率执行站点内容到 AI 知识库的同步';
+
+    public function handle(ContentSyncService $service): int
+    {
+        $service->runScheduled(true, 240);
+        $this->info('站点内容同步任务执行完成');
+
+        return self::SUCCESS;
+    }
+}

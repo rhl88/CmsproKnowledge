@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.3.1 |
+| 应用版本 | 1.4.0 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 
@@ -12,6 +12,9 @@
 ```
 app/Apps/CmsproKnowledge
 ├── Config/retrieval.php            # 默认配置（向量模型、重排、切片、召回）
+├── Console/Commands/               # 定时同步命令（供任务管理调度）
+│   ├── MddocSyncCommand.php        # knowledge:mddoc-sync
+│   └── ContentSyncCommand.php      # knowledge:content-sync
 ├── Controllers/Admin/              # 后台页面与 JSON 接口控制器
 │   ├── Concerns/AdminApi.php       # 统一响应、权限、分页工具
 │   ├── KnowledgeBaseController.php
@@ -36,7 +39,10 @@ app/Apps/CmsproKnowledge
 │   ├── KnowledgeSearchService.php  # 多知识库检索合并、关键词降级、上下文拼装
 │   ├── KnowledgeChatService.php    # 对话测试：预检索 / 工具调用 / 纯 AI 对话
 │   ├── MarkdownSourceAdapter.php   # Markdown 文档来源适配（目录树/正文/存在性）
-│   ├── MarkdownSyncService.php     # 连接器映射规则、增量分批同步、定时任务与源缺失标记
+│   ├── MarkdownSyncService.php     # Markdown 连接器：映射、分批同步、定时任务与源缺失标记
+│   ├── ContentSourceAdapter.php    # 内容管理来源适配（顶层分类/已发布内容/存在性）
+│   ├── ContentSyncService.php      # 站点内容连接器：映射、分批同步、定时任务与源缺失标记
+│   ├── ConnectorTaskService.php    # 连接器自动同步注册/更新到任务管理（按频率换算 Cron）
 │   └── KnowledgeToolService.php    # Function Calling 工具定义/执行与知识库下拉选项
 ├── Views/Admin/                    # 独立后台页面（Layui + Pear）
 ├── Tests/                          # 应用级测试（导出包排除）
@@ -148,7 +154,8 @@ $result = app(KnowledgeSearchService::class)->search($question, [$kbId], ['limit
 - 参考 `MarkdownSourceAdapter` + `MarkdownSyncService` 结构：来源适配器负责列文件/读正文/校验存在性，同步服务负责路径前缀映射、`document_key` 稳定标识、内容摘要增量跳过、分批断点与源缺失标记。
 - 新增来源时可在 `app_cmspro_knowledge_connectors.type` 扩展连接器类型，并复用 `KnowledgeDocumentService::indexDocument()` 与 `VectorGateway::forgetDocument()`；同步文档建议在 `source_type` 标识来源并在 `isReadOnly()` 中纳入只读保护。
 - 定时任务复用 `ServiceProvider::registerSchedule()` 的 `Schedule::call()` 模式；映射规则沿用 `app_cmspro_knowledge_connector_rules`，按最长路径前缀匹配。
-- 连接器配置通过 `GET/POST /api/admin/cmspro/knowledge/connectors/{type}*` 管理，设置页顶部「拓展功能」Tab 下的对应子 Tab 承载 UI 与同步进度。
+- 连接器配置通过 `GET/POST /api/admin/cmspro/knowledge/connectors/{type}*` 管理，设置页顶部「拓展功能」Tab 下的对应子 Tab 承载 UI（左侧配置 + 右侧定时任务）；同步进度与状态展示在左侧同步配置卡片。
+- 如需把自动同步注册到任务管理（`cmspro.taskmgr`）：新增连接器类型时在 `ConnectorTaskService::DEFINITIONS` 补充任务名称、Artisan 命令、超时与说明，在 `CRON_BY_FREQUENCY` 维护频率到 Cron 的换算，并新增对应命令（调用同步服务的 `runScheduled(true, 240)`，强制忽略频率节流但保留「仅手动不同步」约束）；控制器通过 `GET /connectors/{type}/task` 与 `POST /connectors/{type}/task/register` 暴露状态与注册/更新接口，重复注册会复用同名同命令任务并更新执行周期。
 
 ### 3. 自定义切片策略
 
@@ -192,3 +199,4 @@ php artisan test app/Apps/CmsproKnowledge/Tests
 | 1.2.9 | 2026-12-23 | 修复大知识库对话测试内存耗尽：关键词检索改为先取候选文档 ID 再每批 5 篇加载正文评分，避免一次载入最多 200 篇大文档；同步 AI 基座 1.4.21 将向量检索改为分块扫描并仅保留高分候选 |
 | 1.3.0 | 2026-12-23 | 设置页「拓展功能」新增站点内容连接器：关联系统内容管理 `contents` 已发布内容，按顶层内容分类映射（`*` + `category:{id}`）到知识库，HTML 转纯文本并整合摘要/关键词，支持手动分批与定时同步、源缺失标记、检索实时排除与只读保护；新增内容连接器 API 与 `ContentSourceAdapter` / `ContentSyncService` |
 | 1.3.1 | 2026-12-23 | 优化应用设置页布局：取消左右分栏，改为顶部 Tab「检索设置」+「拓展功能」；「拓展功能」内部以子 Tab 展示「Markdown 文档同步」与「站点内容同步」，保存设置栏仅在「检索设置」显示 |
+| 1.4.0 | 2026-12-23 | 拓展功能子 Tab 内改为左右布局（左侧同步配置、右侧定时任务）：自动同步频率移至右侧，并新增「任务管理注册」，可将连接器自动同步一键注册/更新到任务管理（`cmspro.taskmgr`），按频率换算 Cron、重复注册更新执行周期；新增 `knowledge:mddoc-sync` / `knowledge:content-sync` 命令、`ConnectorTaskService` 及任务状态/注册接口；未安装任务管理或仅手动同步时给出禁用/提示 |

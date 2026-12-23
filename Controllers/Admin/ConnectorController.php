@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproKnowledge\Controllers\Admin;
 
 use App\Apps\CmsproKnowledge\Controllers\Admin\Concerns\AdminApi;
+use App\Apps\CmsproKnowledge\Services\ConnectorTaskService;
 use App\Apps\CmsproKnowledge\Services\ContentSyncService;
 use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,8 @@ class ConnectorController
 
     public function __construct(
         private readonly MarkdownSyncService $markdownService,
-        private readonly ContentSyncService $contentService
+        private readonly ContentSyncService $contentService,
+        private readonly ConnectorTaskService $connectorTasks
     ) {
     }
 
@@ -55,6 +57,79 @@ class ConnectorController
     public function contentSync(): JsonResponse
     {
         return $this->syncOf($this->contentService, '站点内容');
+    }
+
+    public function markdownTaskStatus(): JsonResponse
+    {
+        return $this->taskStatusOf(ConnectorTaskService::TYPE_MDDOC);
+    }
+
+    public function markdownRegisterTask(): JsonResponse
+    {
+        return $this->registerTaskOf(
+            ConnectorTaskService::TYPE_MDDOC,
+            (int) $this->markdownService->connector()->sync_frequency,
+            'Markdown 文档'
+        );
+    }
+
+    public function contentTaskStatus(): JsonResponse
+    {
+        return $this->taskStatusOf(ConnectorTaskService::TYPE_CONTENT);
+    }
+
+    public function contentRegisterTask(): JsonResponse
+    {
+        return $this->registerTaskOf(
+            ConnectorTaskService::TYPE_CONTENT,
+            (int) $this->contentService->connector()->sync_frequency,
+            '站点内容'
+        );
+    }
+
+    private function taskStatusOf(string $type): JsonResponse
+    {
+        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
+            return $this->deny();
+        }
+
+        try {
+            return $this->ok($this->connectorTasks->status($type));
+        } catch (\Throwable $e) {
+            Log::error('[cmspro.knowledge] 查询连接器定时任务状态失败', [
+                'type' => $type,
+                'error' => $e->getMessage(),
+            ]);
+
+            return $this->fail('查询定时任务状态失败：' . $e->getMessage(), 50001);
+        }
+    }
+
+    private function registerTaskOf(string $type, int $frequency, string $label): JsonResponse
+    {
+        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
+            return $this->deny();
+        }
+
+        try {
+            $result = $this->connectorTasks->register($type, $frequency);
+
+            return $this->ok([
+                'registered' => true,
+                'created' => $result['created'],
+                'updated' => $result['updated'],
+                'task' => $result['task'],
+            ], $result['message']);
+        } catch (\InvalidArgumentException $e) {
+            return $this->fail($e->getMessage(), 40902);
+        } catch (\Throwable $e) {
+            Log::error('[cmspro.knowledge] 注册' . $label . '定时任务失败', [
+                'type' => $type,
+                'error' => $e->getMessage(),
+            ]);
+
+            return $this->fail('注册定时任务失败：' . $e->getMessage(), 50001);
+        }
     }
 
     private function panelOf(MarkdownSyncService|ContentSyncService $service): JsonResponse

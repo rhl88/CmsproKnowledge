@@ -39,6 +39,10 @@ class MarkdownConnectorTest extends KnowledgeTestCase
         $response->assertSee('lay-filter="settingsTab"', false);
         $response->assertSee('lay-filter="extensionTab"', false);
         $response->assertDontSee('layui-col-md3');
+        $response->assertSee('layui-col-md8');
+        $response->assertSee('layui-col-md4');
+        $response->assertSee('定时任务');
+        $response->assertSee('任务管理注册');
         $response->assertSee('系统文档');
         $response->assertSee('应用文档');
         $response->assertSee('立即同步');
@@ -281,6 +285,26 @@ class MarkdownConnectorTest extends KnowledgeTestCase
         $connector->save();
         $service->runScheduled();
         $this->assertSame(2, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+    }
+
+    public function test_任务管理同步命令忽略频率节流执行一次同步(): void
+    {
+        $this->actingAdmin();
+        $this->source->files = [
+            '系统文档/命令同步.md' => "# 命令同步\n\n由任务管理命令同步的正文。",
+        ];
+
+        $service = $this->app->make(MarkdownSyncService::class);
+        $service->saveConfig(['sync_frequency' => 1440]);
+
+        $connector = KnowledgeConnector::where('type', KnowledgeConnector::TYPE_MDDOC)->first();
+        $connector->last_sync_at = now();
+        $connector->last_sync_status = KnowledgeConnector::STATUS_SUCCESS;
+        $connector->save();
+
+        $this->assertSame(0, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+        $this->artisan('knowledge:mddoc-sync')->assertSuccessful();
+        $this->assertSame(1, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
     }
 
     public function test_批量索引源缺失同步文档计入失败并继续处理其余文档(): void

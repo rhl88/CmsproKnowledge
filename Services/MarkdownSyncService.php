@@ -248,8 +248,11 @@ class MarkdownSyncService
 
     /**
      * 定时任务入口：按配置频率触发，单次调度最多运行约 45 秒，未完成由下次调度续跑
+     *
+     * @param bool $force        任务管理手动执行/按周期调度时忽略「距上次同步是否满足频率」节流，但仍需自动同步频率大于 0
+     * @param int  $maxSeconds   本次调用最长运行秒数
      */
-    public function runScheduled(): void
+    public function runScheduled(bool $force = false, int $maxSeconds = 45): void
     {
         if (! $this->adapter->installed()) {
             return;
@@ -261,14 +264,14 @@ class MarkdownSyncService
             return;
         }
 
-        if ($connector->last_sync_status !== KnowledgeConnector::STATUS_RUNNING) {
+        if (! $force && $connector->last_sync_status !== KnowledgeConnector::STATUS_RUNNING) {
             if ($connector->last_sync_at !== null
                 && $connector->last_sync_at->diffInMinutes(now()) < $frequency) {
                 return;
             }
         }
 
-        $deadline = microtime(true) + 45;
+        $deadline = microtime(true) + max(1, $maxSeconds);
         do {
             try {
                 $result = $this->runBatch();

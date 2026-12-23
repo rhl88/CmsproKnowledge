@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproKnowledge\Controllers\Admin;
 
 use App\Apps\CmsproKnowledge\Controllers\Admin\Concerns\AdminApi;
+use App\Apps\CmsproKnowledge\Services\ConnectorTaskService;
 use App\Apps\CmsproKnowledge\Services\ContentSyncService;
 use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
 use App\Apps\CmsproKnowledge\Services\ModelCatalog;
@@ -32,7 +33,8 @@ class SettingController
     public function __construct(
         private readonly ModelCatalog $catalog,
         private readonly MarkdownSyncService $connector,
-        private readonly ContentSyncService $contentConnector
+        private readonly ContentSyncService $contentConnector,
+        private readonly ConnectorTaskService $connectorTasks
     ) {
     }
 
@@ -44,6 +46,7 @@ class SettingController
             'groupList' => $this->groupList(),
             'connectorPanel' => $this->connector->panelData(),
             'contentConnectorPanel' => $this->contentConnector->panelData(),
+            'taskmgrInstalled' => $this->connectorTasks->available(),
         ]);
     }
 

@@ -41,6 +41,12 @@ class ServiceProvider extends BaseServiceProvider
         );
 
         require_once base_path(self::APP_PATH . '/helpers.php');
+
+        // 注册 Artisan 命令（供任务管理应用调度或手动执行）
+        $this->commands([
+            \App\Apps\CmsproKnowledge\Console\Commands\MddocSyncCommand::class,
+            \App\Apps\CmsproKnowledge\Console\Commands\ContentSyncCommand::class,
+        ]);
     }
 
     public function boot(): void

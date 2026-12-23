@@ -46,6 +46,10 @@ Route::post('/settings/save', [SettingController::class, 'save'])->name('setting
 Route::get('/connectors/mddoc', [ConnectorController::class, 'panel'])->name('connectors.mddoc.panel');
 Route::post('/connectors/mddoc/config', [ConnectorController::class, 'saveConfig'])->name('connectors.mddoc.config');
 Route::post('/connectors/mddoc/sync', [ConnectorController::class, 'sync'])->name('connectors.mddoc.sync');
+Route::get('/connectors/mddoc/task', [ConnectorController::class, 'markdownTaskStatus'])->name('connectors.mddoc.task');
+Route::post('/connectors/mddoc/task/register', [ConnectorController::class, 'markdownRegisterTask'])->name('connectors.mddoc.task.register');
 Route::get('/connectors/content', [ConnectorController::class, 'contentPanel'])->name('connectors.content.panel');
 Route::post('/connectors/content/config', [ConnectorController::class, 'contentSaveConfig'])->name('connectors.content.config');
 Route::post('/connectors/content/sync', [ConnectorController::class, 'contentSync'])->name('connectors.content.sync');
+Route::get('/connectors/content/task', [ConnectorController::class, 'contentTaskStatus'])->name('connectors.content.task');
+Route::post('/connectors/content/task/register', [ConnectorController::class, 'contentRegisterTask'])->name('connectors.content.task.register');

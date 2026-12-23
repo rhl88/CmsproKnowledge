@@ -269,6 +269,26 @@ class ContentConnectorTest extends KnowledgeTestCase
         $this->assertNotNull(KnowledgeDocument::where('title', '频率未到不新增')->first());
     }
 
+    public function test_任务管理同步命令忽略频率节流执行内容同步(): void
+    {
+        $this->actingAdmin();
+        $this->seedSetting();
+        $root = $this->makeCategory('帮助中心');
+        $this->makeContent($root, '命令同步内容', '由任务管理命令同步的站点内容。', 1);
+
+        $service = $this->app->make(ContentSyncService::class);
+        $service->saveConfig(['sync_frequency' => 1440]);
+
+        $connector = KnowledgeConnector::where('type', KnowledgeConnector::TYPE_CONTENT)->first();
+        $connector->last_sync_at = now();
+        $connector->last_sync_status = KnowledgeConnector::STATUS_SUCCESS;
+        $connector->save();
+
+        $this->assertNull(KnowledgeDocument::where('title', '命令同步内容')->first());
+        $this->artisan('knowledge:content-sync')->assertSuccessful();
+        $this->assertNotNull(KnowledgeDocument::where('title', '命令同步内容')->first());
+    }
+
     protected function makeCategory(string $name, int $parentId = 0): int
     {
         return (int) DB::table('content_categories')->insertGetId([
