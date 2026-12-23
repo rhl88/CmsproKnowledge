@@ -280,6 +280,36 @@ class MarkdownConnectorTest extends KnowledgeTestCase
         $this->assertSame(2, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
     }
 
+    public function test_批量索引源缺失同步文档计入失败并继续处理其余文档(): void
+    {
+        $this->actingAdmin();
+        $this->source->files = [
+            '系统文档/待缺失.md' => "# 待缺失\n\n即将被删除的源文档。",
+            '系统文档/正常文档.md' => "# 正常文档\n\n仍然存在的源文档。",
+        ];
+        $this->syncAll();
+
+        unset($this->source->files['系统文档/待缺失.md']);
+
+        $response = $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', [
+            'status' => 'ready',
+            'batch_size' => 10,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.batch_processed', 2)
+            ->assertJsonPath('data.indexed', 1)
+            ->assertJsonPath('data.failed', 1)
+            ->assertJsonPath('data.done', true);
+
+        $missing = KnowledgeDocument::where('file_name', '系统文档/待缺失.md')->first();
+        $normal = KnowledgeDocument::where('file_name', '系统文档/正常文档.md')->first();
+        $this->assertSame(KnowledgeDocument::STATUS_MISSING, $missing->status);
+        $this->assertSame(KnowledgeDocument::STATUS_READY, $normal->status);
+        $this->assertStringContainsString('源文档不存在', (string) $response->json('data.errors.0.message'));
+    }
+
     /**
      * 循环调用同步接口直到完成
      *

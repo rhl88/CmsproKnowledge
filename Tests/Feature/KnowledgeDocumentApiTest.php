@@ -258,6 +258,121 @@ class KnowledgeDocumentApiTest extends KnowledgeTestCase
         $this->assertSame(0, (int) $base->chunk_count);
     }
 
+    public function test_批量索引按状态游标分批执行(): void
+    {
+        $this->actingAdmin();
+        $base = $this->createBase();
+        $pending1 = $this->createDocument($base, ['title' => '待索引一', 'status' => KnowledgeDocument::STATUS_PENDING, 'chunk_count' => 0]);
+        $pending2 = $this->createDocument($base, ['title' => '待索引二', 'status' => KnowledgeDocument::STATUS_PENDING, 'chunk_count' => 0]);
+        $failed = $this->createDocument($base, ['title' => '失败文档', 'status' => KnowledgeDocument::STATUS_FAILED, 'chunk_count' => 0, 'error_message' => '模拟失败']);
+        $keyword = $this->createDocument($base, ['title' => '关键词文档', 'status' => KnowledgeDocument::STATUS_KEYWORD, 'chunk_count' => 0]);
+        $ready = $this->createDocument($base, ['title' => '已索引文档', 'status' => KnowledgeDocument::STATUS_READY]);
+
+        $first = $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', [
+            'status' => 'pending',
+            'batch_size' => 1,
+        ]);
+
+        $first->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.batch_processed', 1)
+            ->assertJsonPath('data.indexed', 1)
+            ->assertJsonPath('data.failed', 0)
+            ->assertJsonPath('data.done', false)
+            ->assertJsonPath('data.next_id', (int) $pending1->id);
+
+        $pending1->refresh();
+        $this->assertSame(KnowledgeDocument::STATUS_READY, $pending1->status);
+        $this->assertSame(KnowledgeDocument::STATUS_PENDING, $pending2->refresh()->status);
+
+        $second = $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', [
+            'status' => 'pending',
+            'after_id' => $first->json('data.next_id'),
+            'batch_size' => 1,
+        ]);
+
+        $second->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.batch_processed', 1)
+            ->assertJsonPath('data.indexed', 1)
+            ->assertJsonPath('data.done', true)
+            ->assertJsonPath('data.next_id', (int) $pending2->id);
+
+        $this->assertSame(KnowledgeDocument::STATUS_READY, $pending2->refresh()->status);
+        $this->assertSame(KnowledgeDocument::STATUS_FAILED, $failed->refresh()->status);
+        $this->assertSame(KnowledgeDocument::STATUS_KEYWORD, $keyword->refresh()->status);
+        $this->assertSame(KnowledgeDocument::STATUS_READY, $ready->refresh()->status);
+
+        $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', [
+            'status' => 'failed',
+            'batch_size' => 10,
+        ])->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.batch_processed', 1)
+            ->assertJsonPath('data.indexed', 1)
+            ->assertJsonPath('data.done', true);
+        $this->assertSame(KnowledgeDocument::STATUS_READY, $failed->refresh()->status);
+    }
+
+    public function test_批量索引全部状态排除源缺失并按知识库过滤(): void
+    {
+        $this->actingAdmin();
+        $baseA = $this->createBase(['name' => '批量索引库A']);
+        $baseB = $this->createBase(['name' => '批量索引库B']);
+        $pendingA = $this->createDocument($baseA, ['title' => '库A待索引', 'status' => KnowledgeDocument::STATUS_PENDING, 'chunk_count' => 0]);
+        $pendingB = $this->createDocument($baseB, ['title' => '库B待索引', 'status' => KnowledgeDocument::STATUS_PENDING, 'chunk_count' => 0]);
+        $missing = $this->createDocument($baseA, ['title' => '源缺失文档', 'status' => KnowledgeDocument::STATUS_MISSING, 'chunk_count' => 0]);
+
+        $filtered = $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', [
+            'status' => 'pending',
+            'kb_id' => $baseA->id,
+            'batch_size' => 10,
+        ]);
+
+        $filtered->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.batch_processed', 1)
+            ->assertJsonPath('data.done', true);
+
+        $this->assertSame(KnowledgeDocument::STATUS_READY, $pendingA->refresh()->status);
+        $this->assertSame(KnowledgeDocument::STATUS_PENDING, $pendingB->refresh()->status);
+
+        $all = $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', [
+            'status' => 'all',
+            'kb_id' => $baseA->id,
+            'batch_size' => 10,
+        ]);
+
+        $all->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.batch_processed', 1)
+            ->assertJsonPath('data.done', true);
+
+        $this->assertSame(KnowledgeDocument::STATUS_MISSING, $missing->refresh()->status);
+        $this->assertSame(KnowledgeDocument::STATUS_PENDING, $pendingB->refresh()->status);
+    }
+
+    public function test_批量索引权限与状态参数校验(): void
+    {
+        $this->actingPlainAdmin();
+        $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', ['status' => 'pending'])
+            ->assertStatus(403)
+            ->assertJsonPath('code', 40301);
+
+        $this->actingAdmin();
+        $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', ['status' => 'source_missing'])
+            ->assertOk()
+            ->assertJsonPath('code', 40001)
+            ->assertJsonPath('message', '请选择要索引的文档状态');
+
+        $this->postJson('/api/admin/cmspro/knowledge/documents/batch-reindex', ['status' => ''])
+            ->assertOk()
+            ->assertJsonPath('code', 40001);
+    }
+
     public function test_必填校验(): void
     {
         $this->actingAdmin();

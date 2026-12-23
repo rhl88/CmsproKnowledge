@@ -19,6 +19,18 @@ class KnowledgeDocumentService
 
     public const MAX_FILE_BYTES = 5242880;
 
+    /** 批量索引可选择的文档状态（all 表示全部可索引状态，不含源缺失） */
+    public const BATCH_REINDEX_STATUSES = [
+        'pending',
+        'failed',
+        'keyword',
+        'ready',
+        'all',
+    ];
+
+    /** 批量索引单批最多处理文档数 */
+    public const BATCH_REINDEX_MAX_SIZE = 20;
+
     public function __construct(
         private readonly VectorGateway $gateway,
         private readonly KnowledgeBaseService $baseService,
@@ -185,6 +197,113 @@ class KnowledgeDocumentService
         }
 
         return $this->indexDocument($doc);
+    }
+
+    /**
+     * 批量重建索引：按状态（可叠加知识库范围）游标分批处理
+     *
+     * 每批最多处理 batchSize 篇，返回本批统计、下一个游标与是否完成；
+     * 单篇失败不中断整批，源缺失文档会由 reindex() 自动标记并计入失败说明。
+     *
+     * @param string $status pending / failed / keyword / ready / all
+     * @return array<string,mixed>
+     */
+    public function batchReindex(string $status, int $afterId = 0, int $kbId = 0, int $batchSize = 10): array
+    {
+        $status = trim($status);
+        if (! in_array($status, self::BATCH_REINDEX_STATUSES, true)) {
+            throw new \InvalidArgumentException('请选择要索引的文档状态');
+        }
+
+        $afterId = max(0, $afterId);
+        $kbId = max(0, $kbId);
+        $batchSize = max(1, min(self::BATCH_REINDEX_MAX_SIZE, $batchSize));
+
+        $total = $this->batchQuery($status, $kbId)->count();
+        $docs = $this->batchQuery($status, $kbId)
+            ->where('id', '>', $afterId)
+            ->orderBy('id')
+            ->limit($batchSize)
+            ->get();
+
+        $processed = 0;
+        $indexed = 0;
+        $keyword = 0;
+        $failed = 0;
+        $errors = [];
+        $nextId = $afterId;
+
+        foreach ($docs as $doc) {
+            $nextId = (int) $doc->id;
+            $processed++;
+
+            try {
+                $result = $this->reindex((int) $doc->id);
+            } catch (\Throwable $e) {
+                $failed++;
+                $errors[] = [
+                    'id' => (int) $doc->id,
+                    'title' => (string) $doc->title,
+                    'message' => mb_substr($e->getMessage(), 0, 200),
+                ];
+                continue;
+            }
+
+            if ((string) $result->status === KnowledgeDocument::STATUS_READY) {
+                $indexed++;
+            } elseif ((string) $result->status === KnowledgeDocument::STATUS_KEYWORD) {
+                $keyword++;
+            } else {
+                $failed++;
+                $errors[] = [
+                    'id' => (int) $doc->id,
+                    'title' => (string) $doc->title,
+                    'message' => mb_substr((string) $result->error_message !== '' ? (string) $result->error_message : '索引失败', 0, 200),
+                ];
+            }
+        }
+
+        $remaining = $this->batchQuery($status, $kbId)
+            ->where('id', '>', $nextId)
+            ->count();
+
+        return [
+            'status' => $status,
+            'kb_id' => $kbId,
+            'total' => $total,
+            'batch_processed' => $processed,
+            'indexed' => $indexed,
+            'keyword' => $keyword,
+            'failed' => $failed,
+            'errors' => $errors,
+            'next_id' => $nextId,
+            'remaining' => $remaining,
+            'done' => $remaining === 0,
+        ];
+    }
+
+    /**
+     * 批量索引筛选条件：默认排除 source_missing，避免无效重建
+     */
+    protected function batchQuery(string $status, int $kbId)
+    {
+        $query = KnowledgeDocument::query();
+        if ($kbId > 0) {
+            $query->where('kb_id', $kbId);
+        }
+
+        if ($status === 'all') {
+            $query->whereIn('status', [
+                KnowledgeDocument::STATUS_PENDING,
+                KnowledgeDocument::STATUS_FAILED,
+                KnowledgeDocument::STATUS_KEYWORD,
+                KnowledgeDocument::STATUS_READY,
+            ]);
+        } else {
+            $query->where('status', $status);
+        }
+
+        return $query;
     }
 
     public function delete(int $id): void

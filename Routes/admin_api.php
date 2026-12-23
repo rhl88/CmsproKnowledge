@@ -28,6 +28,7 @@ Route::delete('/bases/{id}', [KnowledgeBaseController::class, 'destroy'])->where
 Route::get('/documents', [KnowledgeDocumentController::class, 'list'])->name('documents.list');
 Route::post('/documents', [KnowledgeDocumentController::class, 'store'])->name('documents.store');
 Route::post('/documents/upload', [KnowledgeDocumentController::class, 'upload'])->name('documents.upload');
+Route::post('/documents/batch-reindex', [KnowledgeDocumentController::class, 'batchReindex'])->name('documents.batch-reindex');
 Route::get('/documents/{id}', [KnowledgeDocumentController::class, 'show'])->whereNumber('id')->name('documents.show');
 Route::put('/documents/{id}', [KnowledgeDocumentController::class, 'update'])->whereNumber('id')->name('documents.update');
 Route::post('/documents/{id}/reindex', [KnowledgeDocumentController::class, 'reindex'])->whereNumber('id')->name('documents.reindex');

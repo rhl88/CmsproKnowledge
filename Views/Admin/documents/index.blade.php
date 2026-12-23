@@ -20,6 +20,19 @@
         .doc-preview-meta strong { margin-left: 4px; color: #000; font-weight: 500; }
         .doc-preview-error { margin-bottom: 12px; padding: 8px 12px; border: 1px solid #ff5722; border-radius: 4px; color: #ff5722; font-size: 13px; }
         .doc-preview-content { max-height: 330px; padding: 12px; overflow: auto; border: 1px solid #e6e6e6; border-radius: 4px; background: #f5f5f5; color: #000; font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+        .batch-index-panel { padding: 16px 18px; }
+        .batch-index-tip { margin-bottom: 10px; font-size: 13px; color: #5f5f5f; line-height: 20px; }
+        .batch-index-radios { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 10px; }
+        .batch-index-radios .layui-form-radio { margin: 0; padding-right: 0; }
+        .batch-index-note { padding: 8px 10px; border-radius: 4px; background: #f5f5f5; color: #5f5f5f; font-size: 12px; line-height: 19px; }
+        .batch-index-progress { margin-top: 14px; }
+        .batch-index-progress-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px; color: #5f5f5f; }
+        .batch-index-progress .layui-progress { height: 8px; background: #f5f5f5; }
+        .batch-index-progress .layui-progress-bar { height: 8px; background: #1e9fff; }
+        .batch-index-summary { margin-top: 8px; font-size: 12px; color: #000; line-height: 20px; word-break: break-all; }
+        .batch-index-errors { margin-top: 8px; padding: 8px 10px; max-height: 90px; overflow: auto; border-radius: 4px; background: #f5f5f5; color: #ff5722; font-size: 12px; line-height: 19px; }
+        .batch-index-actions { margin-top: 14px; text-align: right; }
+        .batch-index-actions .layui-btn + .layui-btn { margin-left: 8px; }
     </style>
     @include('cmspro.knowledge::Admin.partials.permission-script')
 </head>
@@ -76,14 +89,21 @@
 
     <div class="layui-card">
         <div class="layui-card-body">
-            @if($canCreate)
+            @if($canCreate || $canReindex)
             <div class="layui-btn-container" style="margin-bottom: 10px;">
+                @if($canCreate)
                 <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addBtn" data-permission="cmspro.knowledge.document.create">
                     <i class="layui-icon layui-icon-add-1"></i> 新增文档
                 </button>
                 <button type="button" class="layui-btn layui-btn-sm" id="uploadBtn" data-permission="cmspro.knowledge.document.create">
                     <i class="layui-icon layui-icon-upload"></i> 上传文档
                 </button>
+                @endif
+                @if($canReindex)
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="batchReindexBtn" data-permission="cmspro.knowledge.document.reindex">
+                    <i class="layui-icon layui-icon-refresh"></i> 批量索引
+                </button>
+                @endif
             </div>
             @endif
             <div class="doc-list-tip"><i class="layui-icon layui-icon-tips"></i> 双击文档行可预览详细信息；Markdown 文档同步的文档为只读，修改请回原文档应用</div>
@@ -114,6 +134,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     var CAN_REINDEX = {{ $canReindex ? 'true' : 'false' }};
     var searchForm = $('form[lay-filter="searchForm"]');
     var currentKbId = String({{ (int) $filterKbId }});
+    var batchIndexRunning = false;
+    var batchIndexLayerIndex = 0;
 
     form.render('select');
 
@@ -205,6 +227,173 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
+    function openBatchReindex() {
+        var kbId = String($('select[name="kb_id"]').val() || '');
+        var scopeText = kbId
+            ? '当前列表已选择知识库，仅处理该知识库下的文档。'
+            : '将处理全部知识库中符合状态条件的文档。';
+        var html = '<div class="batch-index-panel">'
+            + '<div class="layui-form" lay-filter="batchIndexForm">'
+            + '<div class="batch-index-tip">选择要执行索引的文档状态：</div>'
+            + '<div class="batch-index-radios">'
+            + '<input type="radio" name="batch_status" value="pending" title="待索引" checked>'
+            + '<input type="radio" name="batch_status" value="failed" title="索引失败">'
+            + '<input type="radio" name="batch_status" value="keyword" title="关键词模式">'
+            + '<input type="radio" name="batch_status" value="ready" title="已索引（强制重建）">'
+            + '<input type="radio" name="batch_status" value="all" title="全部可索引">'
+            + '</div>'
+            + '</div>'
+            + '<div class="batch-index-note">' + scopeText + ' 源缺失文档不参与批量索引，请先恢复源文件并重新同步。</div>'
+            + '<div class="batch-index-progress" id="batchIndexProgress" style="display:none;">'
+            + '<div class="batch-index-progress-head"><span id="batchIndexProgressLabel">正在准备...</span><span id="batchIndexProgressPercent">0%</span></div>'
+            + '<div class="layui-progress" lay-showpercent="false"><div class="layui-progress-bar" id="batchIndexProgressBar" lay-percent="0%" style="width:0%;"></div></div>'
+            + '<div class="batch-index-summary" id="batchIndexSummary"></div>'
+            + '<div class="batch-index-errors" id="batchIndexErrors" style="display:none;"></div>'
+            + '</div>'
+            + '<div class="batch-index-actions">'
+            + '<button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="batchIndexStartBtn">开始索引</button>'
+            + '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="batchIndexCloseBtn">关闭</button>'
+            + '</div>'
+            + '</div>';
+
+        batchIndexLayerIndex = layer.open({
+            type: 1,
+            title: '批量索引',
+            area: ['500px', '430px'],
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
+            content: html,
+            success: function () {
+                form.render('radio', 'batchIndexForm');
+            },
+            cancel: function () {
+                if (batchIndexRunning) {
+                    layer.msg('正在批量索引，请等待完成后再关闭', { icon: 0, time: 1500 });
+                    return false;
+                }
+            },
+            end: function () {
+                batchIndexRunning = false;
+                batchIndexLayerIndex = 0;
+            }
+        });
+    }
+
+    function startBatchReindex(status, kbId) {
+        if (batchIndexRunning) { return; }
+        batchIndexRunning = true;
+
+        var summary = { processed: 0, indexed: 0, keyword: 0, failed: 0 };
+        var total = 0;
+        var cursor = 0;
+        var errors = [];
+        var $startBtn = $('#batchIndexStartBtn');
+
+        $startBtn.addClass('layui-btn-disabled');
+        $('#batchIndexProgress').show();
+        $('#batchIndexErrors').hide().empty();
+        $('#batchIndexSummary').text('准备处理符合条件的文档...');
+
+        function renderProgress(done) {
+            var percent = done ? 100 : (total > 0 ? Math.min(100, Math.floor(summary.processed / total * 100)) : 0);
+            $('#batchIndexProgressBar').css('width', percent + '%').attr('lay-percent', percent + '%');
+            $('#batchIndexProgressPercent').text(percent + '%');
+
+            if (done) {
+                $('#batchIndexProgressLabel').text(summary.processed === 0 ? '没有符合条件的文档' : '批量索引完成');
+            } else if (total > 0) {
+                $('#batchIndexProgressLabel').text('正在索引 ' + summary.processed + ' / ' + total + ' 篇');
+            } else {
+                $('#batchIndexProgressLabel').text('正在索引，已处理 ' + summary.processed + ' 篇');
+            }
+
+            $('#batchIndexSummary').text(
+                '已处理 ' + summary.processed + ' 篇：已索引 ' + summary.indexed
+                + '，关键词模式 ' + summary.keyword + '，失败 ' + summary.failed
+            );
+
+            if (errors.length) {
+                var lines = [];
+                for (var i = 0; i < errors.length; i++) {
+                    lines.push(escapeHtml(errors[i]));
+                }
+                $('#batchIndexErrors').html(lines.join('<br>')).show();
+            } else {
+                $('#batchIndexErrors').hide().empty();
+            }
+        }
+
+        function finishError(message) {
+            batchIndexRunning = false;
+            $startBtn.removeClass('layui-btn-disabled');
+            $('#batchIndexProgressLabel').text(message || '批量索引中断');
+        }
+
+        function next() {
+            $.ajax({
+                url: '/api/admin/cmspro/knowledge/documents/batch-reindex',
+                type: 'POST',
+                dataType: 'json',
+                contentType: 'application/json',
+                data: JSON.stringify({
+                    status: status,
+                    after_id: cursor,
+                    kb_id: kbId,
+                    batch_size: 10
+                }),
+                success: function (res) {
+                    if (!res || res.code !== 0) {
+                        finishError('批量索引失败');
+                        layer.msg((res && res.message) || '批量索引失败', { icon: 2, time: 3000 });
+                        return;
+                    }
+
+                    var d = res.data || {};
+                    if (cursor === 0) {
+                        total = parseInt(d.total || 0, 10);
+                    }
+                    summary.processed += parseInt(d.batch_processed || 0, 10);
+                    summary.indexed += parseInt(d.indexed || 0, 10);
+                    summary.keyword += parseInt(d.keyword || 0, 10);
+                    summary.failed += parseInt(d.failed || 0, 10);
+                    if (Array.isArray(d.errors)) {
+                        for (var i = 0; i < d.errors.length; i++) {
+                            if (errors.length >= 5) { break; }
+                            var item = d.errors[i] || {};
+                            var prefix = item.title ? (item.title + '：') : (item.id ? ('#' + item.id + '：') : '');
+                            errors.push(prefix + (item.message || '索引失败'));
+                        }
+                    }
+                    cursor = parseInt(d.next_id || cursor, 10);
+
+                    if (d.done) {
+                        renderProgress(true);
+                        batchIndexRunning = false;
+                        $startBtn.removeClass('layui-btn-disabled');
+                        var doneMsg = summary.processed === 0
+                            ? '没有符合条件的文档'
+                            : ('批量索引完成：已处理 ' + summary.processed + ' 篇，已索引 ' + summary.indexed
+                                + '，关键词模式 ' + summary.keyword + '，失败 ' + summary.failed);
+                        layer.msg(doneMsg, { icon: summary.failed > 0 ? 2 : 1, time: 3000 });
+                        table.reload('table');
+                        return;
+                    }
+
+                    renderProgress(false);
+                    next();
+                },
+                error: function (xhr) {
+                    apiError(xhr);
+                    finishError('批量索引中断，可重新点击开始继续');
+                }
+            });
+        }
+
+        renderProgress(false);
+        next();
+    }
+
     window.reloadList = function () { table.reload('table'); };
 
     table.render({
@@ -288,6 +477,35 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         var kbId = $('select[name="kb_id"]').val();
         if (kbId) { url += '?kb_id=' + encodeURIComponent(kbId); }
         openForm(url, '上传文档', ['575px', '420px']);
+    });
+
+    $('#batchReindexBtn').on('click', function () {
+        if (batchIndexRunning) {
+            layer.msg('正在批量索引，请稍后再试', { icon: 0, time: 1500 });
+            return;
+        }
+        openBatchReindex();
+    });
+
+    $(document).on('click', '#batchIndexStartBtn', function () {
+        if (batchIndexRunning || $(this).hasClass('layui-btn-disabled')) { return; }
+        var status = $('input[name="batch_status"]:checked').val() || '';
+        if (!status) {
+            layer.msg('请选择要索引的文档状态', { icon: 0 });
+            return;
+        }
+        var kbId = parseInt($('select[name="kb_id"]').val(), 10) || 0;
+        startBatchReindex(status, kbId);
+    });
+
+    $(document).on('click', '#batchIndexCloseBtn', function () {
+        if (batchIndexRunning) {
+            layer.msg('正在批量索引，请等待完成后再关闭', { icon: 0, time: 1500 });
+            return;
+        }
+        if (batchIndexLayerIndex) {
+            layer.close(batchIndexLayerIndex);
+        }
     });
 
     table.on('rowDouble(table)', function (obj) {

@@ -56,6 +56,19 @@ class AdminPageTest extends KnowledgeTestCase
         $response->assertSee('openPreview', false);
     }
 
+    public function test_文档列表包含批量索引入口与状态选项(): void
+    {
+        $this->actingAdmin();
+
+        $response = $this->get('/admin/cmspro/knowledge/documents');
+        $response->assertOk();
+        $response->assertSee('id="batchReindexBtn"', false);
+        $response->assertSee('批量索引');
+        $response->assertSee('name="batch_status"', false);
+        $response->assertSee('openBatchReindex', false);
+        $response->assertSee('/api/admin/cmspro/knowledge/documents/batch-reindex', false);
+    }
+
     public function test_检索测试页包含对话测试Tab(): void
     {
         $this->actingAdmin();

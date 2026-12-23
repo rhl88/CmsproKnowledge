@@ -206,6 +206,30 @@ class KnowledgeDocumentController
         }
     }
 
+    public function batchReindex(Request $request): JsonResponse
+    {
+        if (! $this->adminCan('cmspro.knowledge.document.reindex')) {
+            return $this->deny();
+        }
+
+        try {
+            $result = $this->service->batchReindex(
+                trim((string) $request->input('status', '')),
+                (int) $request->input('after_id', 0),
+                (int) $request->input('kb_id', 0),
+                (int) $request->input('batch_size', 10)
+            );
+
+            $message = ! empty($result['done']) ? '批量索引完成' : '正在批量索引';
+
+            return $this->ok($result, $message);
+        } catch (\InvalidArgumentException $e) {
+            return $this->fail($e->getMessage());
+        } catch (\Throwable $e) {
+            return $this->fail('批量索引失败：' . $e->getMessage(), 50001);
+        }
+    }
+
     public function destroy(int $id): JsonResponse
     {
         if (! $this->adminCan('cmspro.knowledge.document.delete')) {
