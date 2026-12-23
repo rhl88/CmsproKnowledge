@@ -233,6 +233,7 @@ class KnowledgeDocumentController
             'source_type' => (string) $doc->source_type,
             'source_label' => $doc->source_label,
             'file_name' => (string) $doc->file_name,
+            'read_only' => $doc->isReadOnly(),
             'content' => (string) $doc->content,
             'status' => (string) $doc->status,
             'status_label' => $doc->status_label,

@@ -37,6 +37,8 @@ class KnowledgeDocument extends BaseModel
 
     public const SOURCE_FILE = 'file';
 
+    public const SOURCE_MDDOC = 'mddoc';
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_READY = 'ready';
@@ -45,9 +47,12 @@ class KnowledgeDocument extends BaseModel
 
     public const STATUS_FAILED = 'failed';
 
+    public const STATUS_MISSING = 'source_missing';
+
     public const SOURCE_LABELS = [
         self::SOURCE_TEXT => '手动录入',
         self::SOURCE_FILE => '文件上传',
+        self::SOURCE_MDDOC => 'Markdown文档',
     ];
 
     public const STATUS_LABELS = [
@@ -55,6 +60,7 @@ class KnowledgeDocument extends BaseModel
         self::STATUS_READY => '已索引',
         self::STATUS_KEYWORD => '关键词模式',
         self::STATUS_FAILED => '索引失败',
+        self::STATUS_MISSING => '源缺失',
     ];
 
     protected $fillable = [
@@ -89,5 +95,13 @@ class KnowledgeDocument extends BaseModel
     public function getStatusLabelAttribute(): string
     {
         return self::STATUS_LABELS[$this->status] ?? '未知';
+    }
+
+    /**
+     * 外部同步文档为只读，正文只能在来源应用修改
+     */
+    public function isReadOnly(): bool
+    {
+        return (string) $this->source_type === self::SOURCE_MDDOC;
     }
 }

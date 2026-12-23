@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproKnowledge\Controllers\Admin;
 
 use App\Apps\CmsproKnowledge\Controllers\Admin\Concerns\AdminApi;
+use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
 use App\Apps\CmsproKnowledge\Services\ModelCatalog;
 use App\Models\ConfigGroup;
 use App\Models\ConfigItem;
@@ -27,8 +28,10 @@ class SettingController
         'default_limit',
     ];
 
-    public function __construct(private readonly ModelCatalog $catalog)
-    {
+    public function __construct(
+        private readonly ModelCatalog $catalog,
+        private readonly MarkdownSyncService $connector
+    ) {
     }
 
     public function index()
@@ -37,6 +40,7 @@ class SettingController
 
         return view('cmspro.knowledge::Admin.settings.index', [
             'groupList' => $this->groupList(),
+            'connectorPanel' => $this->connector->panelData(),
         ]);
     }
 
@@ -54,6 +58,7 @@ class SettingController
         return $this->ok([
             'configs' => $configs,
             'groupList' => $this->groupList(),
+            'connector' => $this->connector->panelData(),
         ]);
     }
 

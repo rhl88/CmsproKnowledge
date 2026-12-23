@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $document ? '编辑文档' : '新增文档' }}</title>
+    <title>{{ $document ? ($document->isReadOnly() ? '查看文档' : '编辑文档') : '新增文档' }}</title>
     <link rel="stylesheet" href="{{ asset('CmsProUi/component/pear/css/pear.css') }}">
     <link rel="stylesheet" href="{{ asset('CmsProUi/font-awesome/4.7.0/css/font-awesome.min.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
@@ -22,6 +22,7 @@
         .field-tips:hover { color: #1e9fff; }
         .status-line { line-height: 38px; color: #5f5f5f; font-size: 13px; }
         .status-line .err { color: #ff5722; }
+        .readonly-tip { display: inline-block; margin-right: 12px; font-size: 12px; color: #ff5722; vertical-align: middle; }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
         }
@@ -29,13 +30,16 @@
     @include('cmspro.knowledge::Admin.partials.permission-script')
 </head>
 <body>
-@php $isEdit = $document !== null; @endphp
+@php
+    $isEdit = $document !== null;
+    $isReadOnly = $isEdit && $document->isReadOnly();
+@endphp
 <form class="layui-form" lay-filter="docForm" onsubmit="return false;">
     <div class="form-body">
         <div class="layui-form-item">
             <label class="layui-form-label">知识库<i class="layui-icon layui-icon-tips field-tips" data-tips="选择文档归属的知识库；切换知识库后会自动清理旧集合中的向量片段并重新索引"></i></label>
             <div class="layui-input-block">
-                <select name="kb_id" lay-verify="required" lay-reqtext="请选择知识库">
+                <select name="kb_id" lay-verify="required" lay-reqtext="请选择知识库" @if($isReadOnly) disabled @endif>
                     <option value="">请选择知识库</option>
                     @foreach($bases as $base)
                         <option value="{{ $base['id'] }}" @if((int) $defaultKbId === (int) $base['id']) selected @endif>{{ $base['name'] }}@if((int) $base['status'] !== 1)（已停用）@endif</option>
@@ -46,13 +50,21 @@
         <div class="layui-form-item">
             <label class="layui-form-label">标题<i class="layui-icon layui-icon-tips field-tips" data-tips="文档标题，最多 200 个字；会作为检索片段标题返回，建议写清主题"></i></label>
             <div class="layui-input-block">
-                <input type="text" name="title" value="{{ $document->title ?? '' }}" lay-verify="required" lay-reqtext="请输入文档标题" placeholder="例如：退换货政策说明" maxlength="200" class="layui-input" autocomplete="off">
+                <input type="text" name="title" value="{{ $document->title ?? '' }}" lay-verify="required" lay-reqtext="请输入文档标题" placeholder="例如：退换货政策说明" maxlength="200" class="layui-input" autocomplete="off" @if($isReadOnly) readonly @endif>
             </div>
         </div>
+        @if($isReadOnly)
+        <div class="layui-form-item">
+            <label class="layui-form-label">源文档</label>
+            <div class="layui-input-block">
+                <div class="status-line">{{ $document->file_name }}</div>
+            </div>
+        </div>
+        @endif
         <div class="layui-form-item">
             <label class="layui-form-label">正文<i class="layui-icon layui-icon-tips field-tips" data-tips="支持纯文本、Markdown、HTML；保存后按设置中的切片长度自动切分并向量化，长文档处理可能需要几秒"></i></label>
             <div class="layui-input-block">
-                <textarea name="content" lay-verify="required" lay-reqtext="请输入文档正文" placeholder="粘贴或输入文档正文内容" class="layui-textarea" style="min-height: 330px;" maxlength="500000">{{ $document->content ?? '' }}</textarea>
+                <textarea name="content" lay-verify="required" lay-reqtext="请输入文档正文" placeholder="粘贴或输入文档正文内容" class="layui-textarea" style="min-height: 330px;" maxlength="500000" @if($isReadOnly) readonly @endif>{{ $document->content ?? '' }}</textarea>
             </div>
         </div>
         @if($isEdit)
@@ -61,7 +73,7 @@
             <div class="layui-input-block">
                 <div class="status-line">
                     {{ $document->status_label }} · 片段 {{ (int) $document->chunk_count }} 个 · 字符 {{ (int) $document->char_count }} 个
-                    @if($document->status === 'failed')
+                    @if($document->status === 'failed' || $document->status === 'source_missing')
                         <div class="err">失败原因：{{ $document->error_message }}</div>
                     @elseif($document->status === 'keyword')
                         <div>关键词说明：{{ $document->error_message }}</div>
@@ -73,7 +85,12 @@
     </div>
     <div class="bottom">
         <div class="button-container">
-            <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="save">保存</button>
+            @if($isReadOnly)
+                <span class="readonly-tip">同步文档为只读，修改请回 Markdown 文档应用</span>
+                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="closeBtn">关闭</button>
+            @else
+                <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="save">保存</button>
+            @endif
         </div>
     </div>
 </form>
@@ -106,6 +123,11 @@ layui.use(['form', 'layer', 'jquery'], function () {
     });
     $(document).on('mouseleave', '.field-tips', function () {
         layer.closeAll('tips');
+    });
+
+    $('#closeBtn').on('click', function () {
+        var index = parent.layer.getFrameIndex(window.name);
+        if (index) { parent.layer.close(index); }
     });
 
     function apiError(xhr) {

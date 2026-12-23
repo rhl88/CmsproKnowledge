@@ -27,8 +27,10 @@ class KnowledgeSearchService
     /** 关键词检索最多使用的词项数量 */
     private const KEYWORD_TERM_LIMIT = 16;
 
-    public function __construct(private readonly VectorGateway $gateway)
-    {
+    public function __construct(
+        private readonly VectorGateway $gateway,
+        private readonly MarkdownSourceAdapter $markdownSource
+    ) {
     }
 
     /**
@@ -137,6 +139,9 @@ class KnowledgeSearchService
             foreach ($results as $item) {
                 $docId = (int) ($item['biz_id'] ?? 0);
                 $doc = $docId > 0 ? KnowledgeDocument::find($docId) : null;
+                if (! $this->isDocumentSearchable($doc)) {
+                    continue;
+                }
 
                 $merged[] = [
                     'content' => (string) ($item['content'] ?? ''),
@@ -179,6 +184,7 @@ class KnowledgeSearchService
         }
 
         $docs = KnowledgeDocument::whereIn('kb_id', $kbIds)
+            ->where('status', '!=', KnowledgeDocument::STATUS_MISSING)
             ->where(function ($builder) use ($terms) {
                 foreach ($terms as $term) {
                     $like = '%' . $this->escapeLike($term) . '%';
@@ -194,6 +200,10 @@ class KnowledgeSearchService
         $termCount = count($terms);
 
         foreach ($docs as $doc) {
+            if (! $this->isDocumentSearchable($doc)) {
+                continue;
+            }
+
             $titleLower = mb_strtolower((string) $doc->title);
             $contentLower = mb_strtolower((string) $doc->content);
             $matchedTerms = 0;
@@ -320,6 +330,26 @@ class KnowledgeSearchService
         }
 
         return array_slice($result, 0, self::KEYWORD_TERM_LIMIT);
+    }
+
+    /**
+     * 文档是否可参与检索：同步文档源缺失时立即排除
+     */
+    protected function isDocumentSearchable(?KnowledgeDocument $doc): bool
+    {
+        if ($doc === null) {
+            return true;
+        }
+
+        if ((string) $doc->status === KnowledgeDocument::STATUS_MISSING) {
+            return false;
+        }
+
+        if ($doc->isReadOnly() && ! $this->markdownSource->sourceExists((string) $doc->file_name)) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

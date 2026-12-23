@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.2.6 |
+| 应用版本 | 1.2.7 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 
@@ -16,12 +16,15 @@ app/Apps/CmsproKnowledge
 │   ├── Concerns/AdminApi.php       # 统一响应、权限、分页工具
 │   ├── KnowledgeBaseController.php
 │   ├── KnowledgeDocumentController.php
+│   ├── ConnectorController.php     # 拓展功能：Markdown 文档连接器接口
 │   ├── SearchController.php
 │   └── SettingController.php
 ├── Http/Middleware/ForceJsonResponse.php
 ├── Migrations/                     # 建表迁移（幂等）
 ├── Models/
 │   ├── KnowledgeBase.php
+│   ├── KnowledgeConnector.php
+│   ├── KnowledgeConnectorRule.php
 │   └── KnowledgeDocument.php
 ├── Routes/admin.php                # 后台页面路由
 ├── Routes/admin_api.php            # 后台 JSON 接口路由
@@ -31,6 +34,9 @@ app/Apps/CmsproKnowledge
 │   ├── KnowledgeBaseService.php    # 知识库 CRUD、计数刷新
 │   ├── KnowledgeDocumentService.php# 文档 CRUD、文件解析、索引/重建
 │   ├── KnowledgeSearchService.php  # 多知识库检索合并、关键词降级、上下文拼装
+│   ├── KnowledgeChatService.php    # 对话测试：预检索 / 工具调用 / 纯 AI 对话
+│   ├── MarkdownSourceAdapter.php   # Markdown 文档来源适配（目录树/正文/存在性）
+│   ├── MarkdownSyncService.php     # 连接器映射规则、增量分批同步、定时任务与源缺失标记
 │   └── KnowledgeToolService.php    # Function Calling 工具定义/执行与知识库下拉选项
 ├── Views/Admin/                    # 独立后台页面（Layui + Pear）
 ├── Tests/                          # 应用级测试（导出包排除）
@@ -137,10 +143,12 @@ $result = app(KnowledgeSearchService::class)->search($question, [$kbId], ['limit
 - 保持最终输出为纯文本字符串，再复用现有 `indexDocument()`，无需改动向量检索逻辑。
 - 如解析较重，可把 `indexDocument()` 改为队列任务，并在文档状态中增加 `processing`。
 
-### 2. 增加知识库同步来源
+### 2. 增加知识库同步来源（已实现 Markdown 文档连接器）
 
-- 可在 `Services/` 新增 `SourceSyncService`，按来源拉取内容后调用 `KnowledgeDocumentService::create()` / `update()`。
-- 已存在文档建议记录来源 ID 到文档元数据（当前 `metadata` 写入 `kb_id`，可扩展 `source_id`），用于增量更新与删除清理。
+- 参考 `MarkdownSourceAdapter` + `MarkdownSyncService` 结构：来源适配器负责列文件/读正文/校验存在性，同步服务负责路径前缀映射、`document_key` 稳定标识、内容摘要增量跳过、分批断点与源缺失标记。
+- 新增来源时可在 `app_cmspro_knowledge_connectors.type` 扩展连接器类型，并复用 `KnowledgeDocumentService::indexDocument()` 与 `VectorGateway::forgetDocument()`；同步文档建议在 `source_type` 标识来源并在 `isReadOnly()` 中纳入只读保护。
+- 定时任务复用 `ServiceProvider::registerSchedule()` 的 `Schedule::call()` 模式；映射规则沿用 `app_cmspro_knowledge_connector_rules`，按最长路径前缀匹配。
+- 连接器配置通过 `GET/POST /api/admin/cmspro/knowledge/connectors/{type}*` 管理，设置页右侧「拓展功能」卡片承载 UI 与同步进度。
 
 ### 3. 自定义切片策略
 
@@ -179,3 +187,4 @@ php artisan test app/Apps/CmsproKnowledge/Tests
 | 1.2.4 | 2026-12-23 | 重建索引时校验向量模型类型必须为 `embedding`；上游返回 `Protocol conversion is not supported` 等协议不支持错误时降级为关键词检索并记录原因，不再保存为索引失败 |
 | 1.2.5 | 2026-12-23 | 上传文档支持一次选择多个文件，全部完成后汇总成功与失败数量；部分失败时保留失败原因并刷新列表 |
 | 1.2.6 | 2026-12-23 | 对话测试发送消息后改为对话内进度气泡：用户消息立即上屏，AI 气泡按机制展示阶段进度与已用时，完成后原地替换为回复，移除全屏加载遮罩 |
+| 1.2.7 | 2026-12-23 | 新增 Markdown 文档连接器同步：设置页右侧「拓展功能」面板支持按目录一级映射（默认系统文档 / 应用文档，最长路径前缀优先）增量同步 `CmsproMddoc` 文档，支持手动分批「立即同步」与可配置定时同步；同步文档只读、源缺失自动标记并排除检索；新增连接器状态/规则表与连接器 API |

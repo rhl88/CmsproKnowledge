@@ -21,7 +21,8 @@ class KnowledgeDocumentService
 
     public function __construct(
         private readonly VectorGateway $gateway,
-        private readonly KnowledgeBaseService $baseService
+        private readonly KnowledgeBaseService $baseService,
+        private readonly MarkdownSourceAdapter $markdownSource
     ) {
     }
 
@@ -66,6 +67,7 @@ class KnowledgeDocumentService
                 'source_type' => (string) $doc->source_type,
                 'source_label' => $doc->source_label,
                 'file_name' => (string) $doc->file_name,
+                'read_only' => $doc->isReadOnly(),
                 'status' => (string) $doc->status,
                 'status_label' => $doc->status_label,
                 'chunk_count' => (int) $doc->chunk_count,
@@ -122,6 +124,10 @@ class KnowledgeDocumentService
             throw new \InvalidArgumentException('文档不存在');
         }
 
+        if ($doc->isReadOnly()) {
+            throw new \InvalidArgumentException('同步文档为只读，请在 Markdown 文档应用中修改后重新同步');
+        }
+
         $oldKbId = (int) $doc->kb_id;
         $oldBase = KnowledgeBase::find($oldKbId);
         $newBase = $this->resolveBase((int) ($data['kb_id'] ?? $oldKbId));
@@ -162,6 +168,22 @@ class KnowledgeDocumentService
             throw new \InvalidArgumentException('文档不存在');
         }
 
+        if ($doc->isReadOnly()
+            && $this->markdownSource->installed()
+            && ! $this->markdownSource->exists((string) $doc->file_name)) {
+            $base = KnowledgeBase::find($doc->kb_id);
+            if ($base !== null) {
+                $this->gateway->forgetDocument($base->collection, (string) $doc->document_key, (int) $doc->id);
+            }
+            $doc->status = KnowledgeDocument::STATUS_MISSING;
+            $doc->chunk_count = 0;
+            $doc->error_message = '源文档不存在或已重命名，请检查 Markdown 文档';
+            $doc->save();
+            $this->baseService->refreshCounters((int) $doc->kb_id);
+
+            throw new \InvalidArgumentException('源文档不存在或已重命名，已标记为源缺失');
+        }
+
         return $this->indexDocument($doc);
     }
 
@@ -170,6 +192,10 @@ class KnowledgeDocumentService
         $doc = $this->find($id);
         if ($doc === null) {
             throw new \InvalidArgumentException('文档不存在');
+        }
+
+        if ($doc->isReadOnly()) {
+            throw new \InvalidArgumentException('同步文档为只读，不允许在知识库中删除；源文档删除后同步会自动标记源缺失');
         }
 
         $base = KnowledgeBase::find($doc->kb_id);

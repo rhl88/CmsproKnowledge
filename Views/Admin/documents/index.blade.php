@@ -58,6 +58,7 @@
                             <option value="keyword">关键词模式</option>
                             <option value="pending">待索引</option>
                             <option value="failed">索引失败</option>
+                            <option value="source_missing">源缺失</option>
                         </select>
                     </div>
                 </div>
@@ -85,7 +86,7 @@
                 </button>
             </div>
             @endif
-            <div class="doc-list-tip"><i class="layui-icon layui-icon-tips"></i> 双击文档行可预览详细信息</div>
+            <div class="doc-list-tip"><i class="layui-icon layui-icon-tips"></i> 双击文档行可预览详细信息；Markdown 文档同步的文档为只读，修改请回原文档应用</div>
             <table id="table" lay-filter="table"></table>
         </div>
     </div>
@@ -232,7 +233,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                     ready: '<span class="layui-badge layui-bg-green">已索引</span>',
                     keyword: '<span class="layui-badge layui-bg-orange">关键词模式</span>',
                     pending: '<span class="layui-badge layui-bg-orange">待索引</span>',
-                    failed: '<span class="layui-badge">索引失败</span>'
+                    failed: '<span class="layui-badge">索引失败</span>',
+                    source_missing: '<span class="layui-badge layui-bg-gray">源缺失</span>'
                 };
                 var html = map[d.status] || '<span class="layui-badge layui-bg-gray">未知</span>';
                 if (d.status !== 'ready' && d.error_message) {
@@ -243,8 +245,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             { field: 'chunk_count', title: '片段数', width: 85, align: 'center' },
             { field: 'char_count', title: '字符数', width: 90, align: 'center' },
             { field: 'update_time', title: '更新时间', width: 170 },
-            { title: '操作', width: 230, fixed: 'right', align: 'center', templet: function () {
+            { title: '操作', width: 230, fixed: 'right', align: 'center', templet: function (d) {
                 var html = '';
+                if (d.read_only) {
+                    if (CAN_REINDEX) { html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-permission="cmspro.knowledge.document.reindex" lay-event="reindex">重建索引</button>'; }
+                    html += '<span class="layui-badge layui-bg-gray" title="Markdown 文档同步的文档为只读，请在原文档应用中修改">只读</span>';
+                    return html;
+                }
                 if (CAN_REINDEX) { html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-permission="cmspro.knowledge.document.reindex" lay-event="reindex">重建索引</button>'; }
                 if (CAN_EDIT) { html += '<button type="button" class="layui-btn layui-btn-xs" data-permission="cmspro.knowledge.document.edit" lay-event="edit">编辑</button>'; }
                 if (CAN_DELETE) { html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-permission="cmspro.knowledge.document.delete" lay-event="del">删除</button>'; }

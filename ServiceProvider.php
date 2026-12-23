@@ -2,6 +2,8 @@
 
 namespace App\Apps\CmsproKnowledge;
 
+use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 
@@ -44,6 +46,21 @@ class ServiceProvider extends BaseServiceProvider
     {
         $this->registerRoutes();
         $this->loadViews();
+        $this->registerSchedule();
+    }
+
+    /**
+     * 注册 Markdown 文档连接器定时同步（每分钟检查一次，按连接器配置频率与断点决定是否执行）
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            $schedule->call(function () {
+                app(MarkdownSyncService::class)->runScheduled();
+            })->everyMinute()
+                ->name('cmspro.knowledge.mddoc-sync')
+                ->withoutOverlapping(10);
+        });
     }
 
     protected function registerRoutes(): void

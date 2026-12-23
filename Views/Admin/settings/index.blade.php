@@ -23,6 +23,29 @@
         .save-bar { position: fixed; bottom: 0; left: 0; right: 0; height: 52px; background: #fff; border-top: 1px solid #e6e6e6; z-index: 999; text-align: right; }
         .save-bar .button-container { display: inline-block; padding-right: 15px; }
         .save-bar .button-container button { margin-left: 10px; }
+        .connector-card { background: #fff; border-radius: var(--global-border-radius); padding: 0 15px 15px; }
+        .connector-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 10px; border-bottom: 1px solid #e6e6e6; }
+        .connector-title { font-size: 15px; font-weight: 600; color: #000; }
+        .connector-sub { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .connector-sub-name { font-size: 14px; font-weight: 600; color: #000; }
+        .connector-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; line-height: 20px; }
+        .connector-badge-on { background: #f5f5f5; color: #16b777; border: 1px solid #16b777; }
+        .connector-badge-off { background: #f5f5f5; color: #ff5722; border: 1px solid #ff5722; }
+        .connector-desc { margin: 8px 0 12px; font-size: 12px; line-height: 20px; color: #5f5f5f; }
+        .connector-note { margin-bottom: 10px; padding: 8px 10px; border-radius: 4px; background: #f5f5f5; color: #ff5722; font-size: 12px; line-height: 19px; }
+        .connector-card .layui-form-item { margin-bottom: 8px; }
+        .connector-card .layui-form-label { font-size: 12px; color: #5f5f5f; text-align: left; }
+        .connector-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .connector-actions .layui-btn { flex: 1; margin: 0; padding: 0 8px; }
+        .connector-progress { margin-top: 12px; }
+        .connector-progress-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px; color: #5f5f5f; }
+        .connector-progress .layui-progress { height: 8px; background: #f5f5f5; }
+        .connector-progress .layui-progress-bar { height: 8px; background: #1e9fff; }
+        .connector-status { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e6e6e6; font-size: 12px; line-height: 21px; color: #5f5f5f; }
+        .connector-status-row { display: flex; gap: 6px; }
+        .connector-status-key { flex: 0 0 56px; color: #5f5f5f; }
+        .connector-status-val { flex: 1; min-width: 0; color: #000; word-break: break-all; }
+        .connector-status-detail { margin-top: 2px; color: #5f5f5f; word-break: break-all; }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
         }
@@ -34,60 +57,146 @@
     $admin = auth('admin')->user();
     $canManage = $admin && ($admin->isSuperAdmin() || $admin->hasPermission('cmspro.knowledge.settings.manage'));
     $hasGroups = is_array($groupList) && count($groupList) > 0;
+    $connectorPanel = is_array($connectorPanel ?? null) ? $connectorPanel : [];
+    $connectorInstalled = ! empty($connectorPanel['installed']);
+    $connectorInfo = is_array($connectorPanel['connector'] ?? null) ? $connectorPanel['connector'] : [];
+    $connectorRules = is_array($connectorPanel['rules'] ?? null) ? $connectorPanel['rules'] : [];
+    $connectorBases = is_array($connectorPanel['bases'] ?? null) ? $connectorPanel['bases'] : [];
+    $connectorFrequency = is_array($connectorPanel['frequency_options'] ?? null) ? $connectorPanel['frequency_options'] : [];
+    $currentFrequency = (int) ($connectorInfo['sync_frequency'] ?? 0);
+    $connectorStats = is_array($connectorInfo['last_stats'] ?? null) ? $connectorInfo['last_stats'] : [];
 @endphp
 <div class="pear-container">
-    <div class="setting-card">
-        @if(! $hasGroups)
-            <div style="padding: 40px 0;text-align:center;color:#5f5f5f;">
-                <i class="layui-icon layui-icon-set" style="display:block;font-size:48px;color:#5f5f5f;margin-bottom:10px;"></i>
-                尚未初始化应用配置，请重新安装或升级应用后再试。
-            </div>
-        @else
-        <form class="layui-form" lay-filter="settingsForm" onsubmit="return false;">
-            <div class="layui-tab layui-tab-brief" lay-filter="settingsTab">
-                <ul class="layui-tab-title">
-                    @foreach($groupList as $gi => $group)
-                        <li class="@if($gi === 0) layui-this @endif">{{ $group['title'] }}</li>
-                    @endforeach
-                </ul>
-                <div class="layui-tab-content">
-                    @foreach($groupList as $gi => $group)
-                    <div class="layui-tab-item @if($gi === 0) layui-show @endif">
-                        @foreach($group['items'] as $item)
-                            @php
-                                $name = $item['name'];
-                                $value = (string) ($item['value'] ?? '');
-                                $type = $item['type'] ?? 'text';
-                                $tips = (string) ($item['tips'] ?? '');
-                            @endphp
-                            <div class="layui-form-item">
-                                <label class="layui-form-label">{{ $item['title'] }}@if($tips !== '')<i class="layui-icon layui-icon-tips field-tips" data-tips="{{ $tips }}"></i>@endif</label>
-                                <div class="layui-input-block">
-                                    @if($type === 'switch')
-                                        <input type="checkbox" name="cfg_{{ $name }}" lay-skin="switch" lay-text="开启|关闭" data-config="{{ $name }}" data-type="switch" value="1" @if($value === '1') checked @endif @if(! $canManage) disabled @endif>
-                                    @elseif($type === 'select')
-                                        @php $options = is_array($item['options'] ?? null) ? $item['options'] : []; @endphp
-                                        <select name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="select" lay-search @if(! $canManage) disabled @endif>
-                                            @foreach($options as $optValue => $optLabel)
-                                                <option value="{{ $optValue }}" @if((string) $optValue === $value) selected @endif>{{ $optLabel }}</option>
-                                            @endforeach
-                                        </select>
-                                    @elseif($type === 'textarea')
-                                        <textarea name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="textarea" class="layui-textarea" style="min-height: 90px;" placeholder="请输入{{ $item['title'] }}" @if(! $canManage) readonly @endif>{{ $value }}</textarea>
-                                    @elseif($type === 'number')
-                                        <input type="number" name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="number" value="{{ $value }}" placeholder="请输入{{ $item['title'] }}" class="layui-input" autocomplete="off" @if(! $canManage) readonly @endif>
-                                    @else
-                                        <input type="text" name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="text" value="{{ $value }}" placeholder="请输入{{ $item['title'] }}" class="layui-input" autocomplete="off" @if(! $canManage) readonly @endif>
-                                    @endif
-                                </div>
-                            </div>
-                        @endforeach
+    <div class="layui-row layui-col-space15">
+        <div class="layui-col-md9 layui-col-sm12">
+            <div class="setting-card">
+                @if(! $hasGroups)
+                    <div style="padding: 40px 0;text-align:center;color:#5f5f5f;">
+                        <i class="layui-icon layui-icon-set" style="display:block;font-size:48px;color:#5f5f5f;margin-bottom:10px;"></i>
+                        尚未初始化应用配置，请重新安装或升级应用后再试。
                     </div>
+                @else
+                <form class="layui-form" lay-filter="settingsForm" onsubmit="return false;">
+                    <div class="layui-tab layui-tab-brief" lay-filter="settingsTab">
+                        <ul class="layui-tab-title">
+                            @foreach($groupList as $gi => $group)
+                                <li class="@if($gi === 0) layui-this @endif">{{ $group['title'] }}</li>
+                            @endforeach
+                        </ul>
+                        <div class="layui-tab-content">
+                            @foreach($groupList as $gi => $group)
+                            <div class="layui-tab-item @if($gi === 0) layui-show @endif">
+                                @foreach($group['items'] as $item)
+                                    @php
+                                        $name = $item['name'];
+                                        $value = (string) ($item['value'] ?? '');
+                                        $type = $item['type'] ?? 'text';
+                                        $tips = (string) ($item['tips'] ?? '');
+                                    @endphp
+                                    <div class="layui-form-item">
+                                        <label class="layui-form-label">{{ $item['title'] }}@if($tips !== '')<i class="layui-icon layui-icon-tips field-tips" data-tips="{{ $tips }}"></i>@endif</label>
+                                        <div class="layui-input-block">
+                                            @if($type === 'switch')
+                                                <input type="checkbox" name="cfg_{{ $name }}" lay-skin="switch" lay-text="开启|关闭" data-config="{{ $name }}" data-type="switch" value="1" @if($value === '1') checked @endif @if(! $canManage) disabled @endif>
+                                            @elseif($type === 'select')
+                                                @php $options = is_array($item['options'] ?? null) ? $item['options'] : []; @endphp
+                                                <select name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="select" lay-search @if(! $canManage) disabled @endif>
+                                                    @foreach($options as $optValue => $optLabel)
+                                                        <option value="{{ $optValue }}" @if((string) $optValue === $value) selected @endif>{{ $optLabel }}</option>
+                                                    @endforeach
+                                                </select>
+                                            @elseif($type === 'textarea')
+                                                <textarea name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="textarea" class="layui-textarea" style="min-height: 90px;" placeholder="请输入{{ $item['title'] }}" @if(! $canManage) readonly @endif>{{ $value }}</textarea>
+                                            @elseif($type === 'number')
+                                                <input type="number" name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="number" value="{{ $value }}" placeholder="请输入{{ $item['title'] }}" class="layui-input" autocomplete="off" @if(! $canManage) readonly @endif>
+                                            @else
+                                                <input type="text" name="cfg_{{ $name }}" data-config="{{ $name }}" data-type="text" value="{{ $value }}" placeholder="请输入{{ $item['title'] }}" class="layui-input" autocomplete="off" @if(! $canManage) readonly @endif>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </form>
+                @endif
+            </div>
+        </div>
+        <div class="layui-col-md3 layui-col-sm12">
+            <div class="connector-card">
+                <div class="connector-head">
+                    <span class="connector-title">拓展功能</span>
+                    <i class="layui-icon layui-icon-app" style="color:#5f5f5f;"></i>
+                </div>
+                <div class="connector-sub">
+                    <span class="connector-sub-name">Markdown 文档同步</span>
+                    @if($connectorInstalled)
+                        <span class="connector-badge connector-badge-on">已启用</span>
+                    @else
+                        <span class="connector-badge connector-badge-off">未启用</span>
+                    @endif
+                </div>
+                <div class="connector-desc">连接「Markdown文档」应用，将目录树按一级目录映射同步为知识库文档；同步文档只读，修改请回原文档应用。</div>
+                @if(! $connectorInstalled)
+                    <div class="connector-note">未检测到已启用的「Markdown文档」应用，同步暂不可用，请先安装并启用该应用。</div>
+                @endif
+                <form class="layui-form" lay-filter="connectorForm" onsubmit="return false;">
+                    @foreach($connectorRules as $rule)
+                        <div class="layui-form-item">
+                            <label class="layui-form-label" title="{{ $rule['source_path'] }}">{{ $rule['source_path'] }}</label>
+                            <div class="layui-input-block">
+                                <select name="rule_kb_{{ $loop->index }}" data-rule-path="{{ $rule['source_path'] }}" lay-search @if(! $canManage) disabled @endif>
+                                    <option value="0" @if((int) $rule['kb_id'] === 0) selected @endif>自动：{{ $rule['auto_kb_name'] }}</option>
+                                    @foreach($connectorBases as $base)
+                                        <option value="{{ $base['id'] }}" @if((int) $base['id'] === (int) $rule['kb_id']) selected @endif>{{ $base['name'] }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
                     @endforeach
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">自动同步</label>
+                        <div class="layui-input-block">
+                            <select id="connectorFrequency" name="sync_frequency" @if(! $canManage) disabled @endif>
+                                @foreach($connectorFrequency as $minutes => $label)
+                                    <option value="{{ $minutes }}" @if((int) $minutes === $currentFrequency) selected @endif>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                </form>
+                <div class="connector-actions">
+                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm @if(! $canManage) layui-btn-disabled @endif" id="connectorSaveBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $canManage) disabled @endif>
+                        <i class="layui-icon layui-icon-ok"></i> 保存配置
+                    </button>
+                    <button type="button" class="layui-btn layui-btn-normal layui-btn-sm @if(! $connectorInstalled || ! $canManage) layui-btn-disabled @endif" id="connectorSyncBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $connectorInstalled || ! $canManage) disabled @endif>
+                        <i class="layui-icon layui-icon-refresh"></i> 立即同步
+                    </button>
+                </div>
+                <div class="connector-progress" id="connectorProgressBox" style="display:none;">
+                    <div class="connector-progress-head">
+                        <span id="connectorProgressLabel">等待同步</span>
+                        <span id="connectorProgressPercent">0%</span>
+                    </div>
+                    <div class="layui-progress" lay-showpercent="false">
+                        <div class="layui-progress-bar" id="connectorProgressBar" lay-percent="0%" style="width:0%;"></div>
+                    </div>
+                </div>
+                <div class="connector-status">
+                    <div class="connector-status-row">
+                        <span class="connector-status-key">最近同步</span>
+                        <span class="connector-status-val" id="connectorLastSync">{{ ($connectorInfo['last_sync_at'] ?? '') !== '' ? $connectorInfo['last_sync_at'] : '尚未同步' }}</span>
+                    </div>
+                    <div class="connector-status-row">
+                        <span class="connector-status-key">同步状态</span>
+                        <span class="connector-status-val" id="connectorLastStatus">{{ $connectorInfo['last_sync_status_label'] ?? '未同步' }}</span>
+                    </div>
+                    <div class="connector-status-detail" id="connectorStatsDetail">新增 {{ (int) ($connectorStats['created'] ?? 0) }} · 更新 {{ (int) ($connectorStats['updated'] ?? 0) }} · 跳过 {{ (int) ($connectorStats['skipped'] ?? 0) }} · 源缺失 {{ (int) ($connectorStats['missing'] ?? 0) }} · 失败 {{ (int) ($connectorStats['failed'] ?? 0) }}</div>
+                    <div class="connector-status-detail" id="connectorMessage">{{ ($connectorInfo['last_sync_message'] ?? '') !== '' ? $connectorInfo['last_sync_message'] : '—' }}</div>
                 </div>
             </div>
-        </form>
-        @endif
+        </div>
     </div>
 </div>
 
@@ -169,6 +278,140 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
             success: function (res) {
                 if (res.code === 0) {
                     layer.msg(res.message || '设置已保存', { icon: 1, time: 1500 });
+                } else {
+                    layer.msg(res.message || '保存失败', { icon: 2, time: 2500 });
+                }
+            },
+            error: apiError
+        });
+    });
+
+    // ── 拓展功能：Markdown 文档连接器 ─────────────────────────
+    var connectorSyncing = false;
+
+    function applyConnectorSummary(summary) {
+        if (!summary || typeof summary !== 'object') { return; }
+        if (summary.last_sync_at) {
+            $('#connectorLastSync').text(summary.last_sync_at);
+        }
+        if (summary.last_sync_status_label) {
+            $('#connectorLastStatus').text(summary.last_sync_status_label);
+        }
+        if (summary.last_sync_message !== undefined) {
+            $('#connectorMessage').text(summary.last_sync_message || '—');
+        }
+        var stats = summary.last_stats || {};
+        $('#connectorStatsDetail').text(
+            '新增 ' + (stats.created || 0)
+            + ' · 更新 ' + (stats.updated || 0)
+            + ' · 跳过 ' + (stats.skipped || 0)
+            + ' · 源缺失 ' + (stats.missing || 0)
+            + ' · 失败 ' + (stats.failed || 0)
+        );
+    }
+
+    function applyConnectorProgress(progress) {
+        var offset = parseInt(progress.offset || 0, 10);
+        var total = parseInt(progress.total || 0, 10);
+        var percent = Math.max(0, Math.min(100, parseInt(progress.percent || 0, 10)));
+        $('#connectorProgressBox').show();
+        $('#connectorProgressBar').css('width', percent + '%').attr('lay-percent', percent + '%');
+        $('#connectorProgressPercent').text(percent + '%');
+        $('#connectorProgressLabel').text(progress.done ? '同步完成' : ('正在同步 ' + offset + ' / ' + total));
+        var stats = progress.stats || {};
+        $('#connectorStatsDetail').text(
+            '新增 ' + (stats.created || 0)
+            + ' · 更新 ' + (stats.updated || 0)
+            + ' · 跳过 ' + (stats.skipped || 0)
+            + ' · 源缺失 ' + (stats.missing || 0)
+            + ' · 失败 ' + (stats.failed || 0)
+        );
+    }
+
+    function stopConnectorSync() {
+        connectorSyncing = false;
+        $('#connectorSyncBtn').removeClass('layui-btn-disabled');
+    }
+
+    function runConnectorSync() {
+        if (connectorSyncing) { return; }
+        connectorSyncing = true;
+        $('#connectorSyncBtn').addClass('layui-btn-disabled');
+        $('#connectorProgressBox').show();
+        $('#connectorProgressLabel').text('正在准备同步...');
+        $('#connectorProgressPercent').text('0%');
+        $('#connectorProgressBar').css('width', '0%').attr('lay-percent', '0%');
+
+        function next() {
+            $.ajax({
+                url: '/api/admin/cmspro/knowledge/connectors/mddoc/sync',
+                type: 'POST',
+                dataType: 'json',
+                contentType: 'application/json',
+                data: '{}',
+                success: function (res) {
+                    if (!res || res.code !== 0) {
+                        layer.msg((res && res.message) || '同步失败', { icon: 2, time: 2500 });
+                        stopConnectorSync();
+                        return;
+                    }
+                    var data = res.data || {};
+                    applyConnectorSummary(data.connector || {});
+                    applyConnectorProgress(data.progress || {});
+                    if (data.progress && data.progress.done) {
+                        var status = (data.connector && data.connector.last_sync_status) || '';
+                        layer.msg(res.message || '同步完成', { icon: status === 'success' ? 1 : 2, time: 2500 });
+                        stopConnectorSync();
+                        return;
+                    }
+                    next();
+                },
+                error: function (xhr) {
+                    apiError(xhr);
+                    stopConnectorSync();
+                }
+            });
+        }
+
+        next();
+    }
+
+    $('#connectorSyncBtn').on('click', function () {
+        if ($(this).hasClass('layui-btn-disabled') || connectorSyncing) { return; }
+        runConnectorSync();
+    });
+
+    $('#connectorSaveBtn').on('click', function () {
+        var $btn = $(this);
+        if ($btn.hasClass('layui-btn-disabled')) { return; }
+
+        var rules = [];
+        $('[data-rule-path]').each(function () {
+            rules.push({
+                source_path: String($(this).attr('data-rule-path') || ''),
+                kb_id: parseInt($(this).val(), 10) || 0
+            });
+        });
+        var payload = {
+            sync_frequency: parseInt($('#connectorFrequency').val(), 10) || 0,
+            rules: rules
+        };
+
+        $btn.addClass('layui-btn-disabled');
+        var loading = layer.load(2);
+        $.ajax({
+            url: '/api/admin/cmspro/knowledge/connectors/mddoc/config',
+            type: 'POST',
+            dataType: 'json',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            complete: function () { layer.close(loading); $btn.removeClass('layui-btn-disabled'); },
+            success: function (res) {
+                if (res.code === 0) {
+                    if (res.data && res.data.connector) {
+                        applyConnectorSummary(res.data.connector);
+                    }
+                    layer.msg(res.message || '连接器配置已保存', { icon: 1, time: 1500 });
                 } else {
                     layer.msg(res.message || '保存失败', { icon: 2, time: 2500 });
                 }

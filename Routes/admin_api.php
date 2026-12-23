@@ -8,6 +8,7 @@
  * 统一响应：ApiResponse::success / ApiResponse::error / ApiResponse::paginate
  */
 
+use App\Apps\CmsproKnowledge\Controllers\Admin\ConnectorController;
 use App\Apps\CmsproKnowledge\Controllers\Admin\KnowledgeBaseController;
 use App\Apps\CmsproKnowledge\Controllers\Admin\KnowledgeDocumentController;
 use App\Apps\CmsproKnowledge\Controllers\Admin\SearchController;
@@ -39,3 +40,8 @@ Route::post('/chat', [SearchController::class, 'chat'])->name('chat.test');
 // ── 应用设置 ──────────────────────────────────────────────────
 Route::get('/settings', [SettingController::class, 'show'])->name('settings.show');
 Route::post('/settings/save', [SettingController::class, 'save'])->name('settings.save');
+
+// ── 拓展功能（Markdown 文档连接器）───────────────────────────
+Route::get('/connectors/mddoc', [ConnectorController::class, 'panel'])->name('connectors.mddoc.panel');
+Route::post('/connectors/mddoc/config', [ConnectorController::class, 'saveConfig'])->name('connectors.mddoc.config');
+Route::post('/connectors/mddoc/sync', [ConnectorController::class, 'sync'])->name('connectors.mddoc.sync');
