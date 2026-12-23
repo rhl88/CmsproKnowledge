@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.2.3 |
+| 应用版本 | 1.2.4 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 
@@ -45,8 +45,8 @@ app/Apps/CmsproKnowledge
 ### 与 AI 基座的关系
 
 - 知识库应用不直接读写 `app_cmspro_aibase_vectors` 之外的向量存储，所有索引/检索通过 `VectorGateway` 调用 `App\Apps\CmsproAibase\Services\RagService`。
-- 无可用向量模型时文档保存为「关键词模式」（`keyword`）而非失败，原文仍可被关键词检索命中。
-- `VectorGateway::available()` 为 true 但 `ingest()` 抛异常时（向量服务故障），文档标记为「索引失败」（`failed`）并写入 `error_message`，便于暴露异常。
+- 无可用向量模型时文档保存为「关键词模式」（`keyword`）而非失败，原文仍可被关键词检索命中。`VectorGateway::available()` 会校验解析出的模型类型必须为 `embedding`，避免把语言模型误当向量模型调用。
+- `VectorGateway::available()` 为 true 但 `ingest()` 抛异常时：若异常为向量模型不支持 Embedding 协议（如 `Protocol conversion is not supported`），降级为「关键词模式」并写入降级原因；其余向量服务故障仍标记「索引失败」（`failed`）并写入 `error_message`，便于暴露异常。
 - 检索时：`mode=auto` 且网关可用 → 向量检索；网关不可用或向量检索抛异常 → 自动降级关键词检索并返回 `fallback_reason`；`mode=keyword` → 始终关键词检索。
 - 向量数据归属：`collection = 知识库.collection`，`consumer = cmspro.knowledge`，`biz_type = knowledge_document`，`biz_id = 文档 ID`，`document_key = kbdoc_xxx#序号`。
 
@@ -176,3 +176,4 @@ php artisan test app/Apps/CmsproKnowledge/Tests
 | 1.2.1 | 2026-12-23 | 文档管理列表支持双击文档行弹出详情预览（基本信息、索引状态、失败原因与完整正文） |
 | 1.2.2 | 2026-12-23 | 检索测试页新增「对话测试」Tab：调用 AI 基座语言模型真实对话，支持预检索 / 工具调用 / 关闭知识库三种机制、模型选择、系统提示词、多轮历史与参考资料 / 工具调用过程展示；新增 `KnowledgeChatService` 与 `POST /api/admin/cmspro/knowledge/chat` |
 | 1.2.3 | 2026-12-23 | 对话测试 AI 回复接入本地 `marked` 渲染 Markdown（标题、列表、加粗、代码块、表格、引用、链接），渲染结果经白名单清洗防 XSS，用户消息保持纯文本 |
+| 1.2.4 | 2026-12-23 | 重建索引时校验向量模型类型必须为 `embedding`；上游返回 `Protocol conversion is not supported` 等协议不支持错误时降级为关键词检索并记录原因，不再保存为索引失败 |

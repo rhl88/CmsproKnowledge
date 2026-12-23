@@ -252,6 +252,10 @@ class KnowledgeDocumentController
         }
 
         if ($doc->status === KnowledgeDocument::STATUS_KEYWORD) {
+            if (str_contains((string) $doc->error_message, '不支持 Embedding 协议')) {
+                return '已降级为关键词检索：' . $doc->error_message;
+            }
+
             return '文档已保存，未配置向量模型，已启用关键词检索';
         }
 

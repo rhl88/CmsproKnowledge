@@ -2,6 +2,8 @@
 
 namespace App\Apps\CmsproKnowledge\Services;
 
+use App\Apps\CmsproAibase\Models\Model;
+use App\Apps\CmsproAibase\Services\ModelResolver;
 use App\Apps\CmsproAibase\Services\RagService;
 use App\Apps\CmsproAibase\Support\Ai;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +28,12 @@ class VectorGateway
 
     /**
      * AI 基座是否具备可用向量模型
+     *
+     * 不能只调用 Ai::available('embedding')：AI 基座的模型解析器在显式
+     * model_id / model_key 未命中目标类型时会退化为不限类型匹配，若默认
+     * 向量模型被误配成语言模型，会向 /embeddings 发送语言模型请求，
+     * 上游返回「Protocol conversion is not supported」。这里二次校验解析
+     * 结果的类型必须为 embedding，避免把语言模型当作向量模型使用。
      */
     public function available(): bool
     {
@@ -34,7 +42,18 @@ class VectorGateway
         }
 
         try {
-            return Ai::installed() && Ai::available('embedding');
+            if (! Ai::installed()) {
+                return false;
+            }
+
+            if (! class_exists(ModelResolver::class) || ! class_exists(Model::class)) {
+                return Ai::available('embedding');
+            }
+
+            $modelKey = trim((string) cmspro_knowledge_setting('embedding_model', ''));
+            $model = app(ModelResolver::class)->tryResolve(Model::TYPE_EMBEDDING, 0, $modelKey);
+
+            return $model !== null && $model->type === Model::TYPE_EMBEDDING;
         } catch (\Throwable) {
             return false;
         }

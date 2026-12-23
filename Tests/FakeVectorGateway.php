@@ -15,6 +15,8 @@ class FakeVectorGateway extends VectorGateway
 
     public bool $failIngest = false;
 
+    public string $failIngestMessage = '向量模型调用失败：模拟异常';
+
     public int $chunksToReturn = 2;
 
     public array $ingested = [];
@@ -41,7 +43,7 @@ class FakeVectorGateway extends VectorGateway
     public function ingest(string $content, array $options): int
     {
         if ($this->failIngest) {
-            throw new \RuntimeException('向量模型调用失败：模拟异常');
+            throw new \RuntimeException($this->failIngestMessage);
         }
 
         $this->ingested[] = ['content' => $content, 'options' => $options];

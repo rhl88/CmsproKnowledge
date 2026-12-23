@@ -137,6 +137,41 @@ class KnowledgeDocumentApiTest extends KnowledgeTestCase
         ]);
     }
 
+    public function test_向量模型不支持Embedding协议时降级关键词检索(): void
+    {
+        $this->actingAdmin();
+        $base = $this->createBase();
+
+        $this->gateway->failIngest = true;
+        $this->gateway->failIngestMessage = 'Protocol conversion is not supported';
+
+        $response = $this->postJson('/api/admin/cmspro/knowledge/documents', [
+            'kb_id' => $base->id,
+            'title' => '协议不兼容文档',
+            'content' => '当向量模型不支持 Embedding 协议时仍应可通过关键词检索命中。',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.status', 'keyword')
+            ->assertJsonPath('data.status_label', '关键词模式')
+            ->assertJsonPath('data.chunk_count', 0);
+
+        $this->assertStringContainsString('关键词检索', (string) $response->json('message'));
+        $this->assertStringContainsString('不支持 Embedding 协议', (string) $response->json('data.error_message'));
+        $this->assertDatabaseHas('app_cmspro_knowledge_documents', [
+            'title' => '协议不兼容文档',
+            'status' => KnowledgeDocument::STATUS_KEYWORD,
+        ]);
+
+        $docId = (int) $response->json('data.id');
+        $reindex = $this->postJson('/api/admin/cmspro/knowledge/documents/' . $docId . '/reindex');
+        $reindex->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.status', 'keyword');
+        $this->assertStringContainsString('关键词检索', (string) $reindex->json('message'));
+    }
+
     public function test_编辑文档切换知识库会清理旧向量并刷新两个知识库计数(): void
     {
         $this->actingAdmin();

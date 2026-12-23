@@ -275,6 +275,20 @@ class KnowledgeDocumentService
 
             return $doc->refresh();
         } catch (\Throwable $e) {
+            if ($this->isEmbeddingProtocolUnsupported($e)) {
+                Log::warning('[cmspro.knowledge] 向量模型不支持 Embedding 协议，已降级关键词检索', [
+                    'document_id' => $doc->id,
+                    'kb_id' => $doc->kb_id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return $this->markKeyword(
+                    $doc,
+                    '当前向量模型不支持 Embedding 协议，已降级为关键词检索（' . $e->getMessage() . '），请更换可用的向量模型。',
+                    (int) $base->id
+                );
+            }
+
             Log::warning('[cmspro.knowledge] 文档索引失败', [
                 'document_id' => $doc->id,
                 'kb_id' => $doc->kb_id,
@@ -283,6 +297,37 @@ class KnowledgeDocumentService
 
             return $this->markFailed($doc, $e->getMessage(), (int) $base->id);
         }
+    }
+
+    /**
+     * 判断异常是否为向量模型协议不支持（如上游返回 Protocol conversion is not supported）
+     *
+     * 这类错误说明当前配置的模型不能执行 Embedding，而非临时网络抖动；
+     * 与「未配置向量模型」一致降级为关键词检索，保证文档重建索引后仍可被检索命中。
+     */
+    protected function isEmbeddingProtocolUnsupported(\Throwable $e): bool
+    {
+        $message = mb_strtolower(trim($e->getMessage()));
+
+        if ($message === '') {
+            return false;
+        }
+
+        foreach ([
+            'protocol conversion is not supported',
+            'conversion is not supported',
+            'embedding is not supported',
+            'embeddings is not supported',
+            'does not support embedding',
+            'do not support embedding',
+            '不支持协议转换',
+        ] as $needle) {
+            if (str_contains($message, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
