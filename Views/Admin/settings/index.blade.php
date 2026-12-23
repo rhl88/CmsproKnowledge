@@ -47,7 +47,9 @@
         .connector-time-sep { flex: 0 0 auto; color: #5f5f5f; }
         .connector-state { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
         .connector-state-text { font-size: 13px; color: #5f5f5f; }
-        .connector-rules { max-height: 360px; overflow-y: auto; padding-right: 4px; }
+        .connector-rules { overflow: visible; padding-right: 4px; }
+        .connector-pane .layui-form-select { position: relative; }
+        .connector-pane .layui-form-select.layui-form-selected { z-index: 900; }
         .connector-rule-label { overflow: hidden; text-overflow: ellipsis; }
         .connector-sub { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
         .connector-sub-name { font-size: 14px; font-weight: 600; color: #000; }

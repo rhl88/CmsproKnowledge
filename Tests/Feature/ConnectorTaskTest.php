@@ -44,6 +44,8 @@ class ConnectorTaskTest extends KnowledgeTestCase
         $page->assertDontSee('同步来源');
         $page->assertSee('connectorDailyTimeRow', false);
         $page->assertSee('contentConnectorDailyTimeRow', false);
+        $page->assertSee('.connector-pane .layui-form-select.layui-form-selected', false);
+        $page->assertDontSee('overflow-y: auto; padding-right: 4px', false);
         $page->assertSee('connectorHour', false);
         $page->assertSee('contentConnectorMinute', false);
         $page->assertSee('connectorRegisterTaskBtn', false);
