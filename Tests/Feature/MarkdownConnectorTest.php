@@ -329,6 +329,28 @@ class MarkdownConnectorTest extends KnowledgeTestCase
         }
     }
 
+    public function test_同步间隔按配置对实际同步文档生效(): void
+    {
+        $this->actingAdmin();
+        $this->source->files = [
+            '系统文档/限流一.md' => "# 限流一\n\n限流测试文档一。",
+            '系统文档/限流二.md' => "# 限流二\n\n限流测试文档二。",
+        ];
+
+        $service = $this->app->make(MarkdownSyncService::class);
+        $service->saveConfig(['sync_frequency' => 0]);
+        $service->saveSyncRules(['sync_interval_ms' => 60]);
+
+        $start = hrtime(true);
+        $result = $service->runBatch();
+        $elapsedSeconds = (hrtime(true) - $start) / 1e9;
+
+        $this->assertTrue((bool) ($result['progress']['done'] ?? false));
+        $this->assertSame(2, KnowledgeDocument::where('source_type', KnowledgeDocument::SOURCE_MDDOC)->count());
+        // 两篇实际同步文档各等待 60ms，耗时至少约 0.1s
+        $this->assertGreaterThanOrEqual(0.10, $elapsedSeconds);
+    }
+
     public function test_任务管理同步命令忽略频率节流执行一次同步(): void
     {
         $this->actingAdmin();

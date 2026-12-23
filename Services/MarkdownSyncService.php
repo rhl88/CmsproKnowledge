@@ -54,6 +54,7 @@ class MarkdownSyncService
             [
                 'sync_frequency' => 0,
                 'sync_time' => ConnectorSchedule::DEFAULT_TIME,
+                'sync_interval_ms' => 0,
                 'last_sync_status' => KnowledgeConnector::STATUS_NEVER,
                 'last_sync_message' => '',
             ]
@@ -173,6 +174,27 @@ class MarkdownSyncService
     }
 
     /**
+     * 保存同步规则（当前为每篇文档同步间隔，用于降低向量模型请求频率）
+     *
+     * @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public function saveSyncRules(array $data): array
+    {
+        $connector = $this->connector();
+
+        $interval = $data['sync_interval_ms'] ?? $connector->sync_interval_ms;
+        if (! is_numeric($interval) || (int) $interval < 0 || (int) $interval > 10000) {
+            throw new \InvalidArgumentException('每篇同步间隔应为 0~10000 的整数（毫秒）');
+        }
+
+        $connector->sync_interval_ms = (int) $interval;
+        $connector->save();
+
+        return $this->connectorSummary($connector->fresh());
+    }
+
+    /**
      * 执行一批同步（每次处理 BATCH_SIZE 篇，前端循环调用直到 done=true）
      *
      * @return array{connector:array<string,mixed>,progress:array<string,mixed>}
@@ -215,9 +237,17 @@ class MarkdownSyncService
             $offset = min((int) ($stats['offset'] ?? 0), $total);
 
             $slice = array_slice($matched, $offset, self::BATCH_SIZE);
+            $intervalMs = max(0, min(10000, (int) ($connector->sync_interval_ms ?? 0)));
             foreach ($slice as $item) {
+                $processedBefore = (int) ($stats['created'] ?? 0) + (int) ($stats['updated'] ?? 0) + (int) ($stats['failed'] ?? 0);
                 $this->syncOne($item['path'], $item['rule'], $stats);
+                $processedAfter = (int) ($stats['created'] ?? 0) + (int) ($stats['updated'] ?? 0) + (int) ($stats['failed'] ?? 0);
                 $offset++;
+
+                // 仅对实际执行了索引/向量化的文档限速，跳过未变文档不等待
+                if ($intervalMs > 0 && $processedAfter > $processedBefore) {
+                    usleep($intervalMs * 1000);
+                }
             }
 
             $stats['offset'] = $offset;
@@ -608,6 +638,7 @@ class MarkdownSyncService
         return [
             'sync_frequency' => (int) $connector->sync_frequency,
             'sync_time' => (string) ($connector->sync_time ?: ConnectorSchedule::DEFAULT_TIME),
+            'sync_interval_ms' => (int) ($connector->sync_interval_ms ?? 0),
             'last_sync_at' => $connector->last_sync_at ? $connector->last_sync_at->format('Y-m-d H:i:s') : '',
             'last_sync_status' => (string) $connector->last_sync_status,
             'last_sync_status_label' => $connector->status_label,

@@ -17,7 +17,11 @@
         .setting-card .layui-tab { margin: 0; }
         .setting-card .layui-tab-title li { padding: 0 15px; }
         .setting-card .layui-tab-item { padding: 15px 0 0; }
-        .extension-tabs { margin-top: 0 !important; }
+        .extension-tabs { position: relative; margin-top: 0 !important; }
+        .extension-tabs > .layui-tab-title { padding-right: 100px; }
+        .extension-sync-settings-btn { position: absolute; top: 6px; right: 0; z-index: 2; height: 28px; line-height: 28px; padding: 0 10px; margin: 0; }
+        .sync-settings-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 4px 0 16px; }
+        .sync-settings-actions .layui-btn { margin: 0; }
         .extension-tabs .layui-tab-title li { padding: 0 12px; }
         .extension-tabs > .layui-tab-content > .layui-tab-item { padding-top: 12px; }
         .layui-form-label { white-space: nowrap; }
@@ -163,6 +167,9 @@
                                     <li class="layui-this">Markdown 文档同步</li>
                                     <li>站点内容同步</li>
                                 </ul>
+                                <button type="button" id="syncSettingsBtn" class="layui-btn layui-btn-primary layui-btn-sm extension-sync-settings-btn @if(! $canManage) layui-btn-disabled @endif" data-permission="cmspro.knowledge.settings.manage" @if(! $canManage) disabled @endif>
+                                    <i class="layui-icon layui-icon-set"></i> 同步设置
+                                </button>
                                 <div class="layui-tab-content">
                                     {{-- Markdown 文档同步 --}}
                                     <div class="layui-tab-item layui-show">
@@ -429,6 +436,33 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<div id="syncSettingsDialog" style="display:none;">
+    <div class="sync-settings-body" style="padding:18px 20px 0;">
+        <form class="sync-settings-form" lay-filter="syncSettingsForm" onsubmit="return false;">
+            <div class="layui-form-item">
+                <label class="layui-form-label">同步来源</label>
+                <div class="layui-input-block">
+                    <select name="sync_source" lay-filter="syncSettingsSource">
+                        <option value="mddoc">Markdown 文档同步</option>
+                        <option value="content">站点内容同步</option>
+                    </select>
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">同步间隔</label>
+                <div class="layui-input-block">
+                    <input type="number" name="sync_interval_ms" class="layui-input" min="0" max="10000" step="50" placeholder="毫秒，0 表示不等待" autocomplete="off">
+                </div>
+            </div>
+            <div class="connector-task-hint">每处理完一篇需要同步的文档后等待指定毫秒数，用于降低向量模型请求频率，避免因请求过快被拒绝；0 表示不等待，范围 0~10000。未变化被跳过的文档不等待。</div>
+        </form>
+        <div class="sync-settings-actions">
+            <button type="button" class="layui-btn layui-btn-primary layui-btn-sm sync-settings-cancel">关闭</button>
+            <button type="button" class="layui-btn layui-btn-normal layui-btn-sm sync-settings-save" data-permission="cmspro.knowledge.settings.manage">保存</button>
         </div>
     </div>
 </div>
@@ -779,6 +813,112 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
 
     bindConnectorTask('connector', '/api/admin/cmspro/knowledge/connectors/mddoc');
     bindConnectorTask('contentConnector', '/api/admin/cmspro/knowledge/connectors/content');
+
+    // ── 拓展功能：同步设置（请求间隔限流） ──────────────────────
+    var syncSettingsBase = {
+        mddoc: '/api/admin/cmspro/knowledge/connectors/mddoc',
+        content: '/api/admin/cmspro/knowledge/connectors/content'
+    };
+    var syncSettingsLayerBody = null;
+    var syncSettingsSource = 'mddoc';
+
+    function loadSyncSettings(source) {
+        if (!syncSettingsLayerBody) { return; }
+        syncSettingsSource = source;
+        var $input = syncSettingsLayerBody.find('input[name="sync_interval_ms"]');
+        $input.val(0);
+        $.ajax({
+            url: syncSettingsBase[source] + '/sync-settings',
+            type: 'GET',
+            dataType: 'json',
+            success: function (res) {
+                if (res && res.code === 0) {
+                    $input.val(parseInt(res.data && res.data.sync_interval_ms, 10) || 0);
+                } else {
+                    layer.msg((res && res.message) || '读取同步设置失败', { icon: 2, time: 2500 });
+                }
+            },
+            error: function () {
+                layer.msg('读取同步设置失败，请稍后重试', { icon: 2, time: 2500 });
+            }
+        });
+    }
+
+    $('#syncSettingsBtn').on('click', function () {
+        if ($(this).hasClass('layui-btn-disabled') || $(this).prop('disabled')) { return; }
+
+        var activeIndex = $('.extension-tabs > .layui-tab-title > li.layui-this').index();
+        var initialSource = activeIndex === 1 ? 'content' : 'mddoc';
+        syncSettingsSource = initialSource;
+
+        layer.open({
+            type: 1,
+            title: '同步设置',
+            area: ['460px', 'auto'],
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
+            content: $('#syncSettingsDialog').html(),
+            success: function (layero, index) {
+                syncSettingsLayerBody = $(layero).find('.sync-settings-body');
+                var $body = syncSettingsLayerBody;
+                $body.find('form.sync-settings-form').addClass('layui-form');
+                $body.find('select[name="sync_source"]').val(initialSource);
+                form.render('select', 'syncSettingsForm');
+                if (!taskCanManage) {
+                    $body.find('input[name="sync_interval_ms"]').prop('disabled', true);
+                    $body.find('.sync-settings-save').addClass('layui-btn-disabled').prop('disabled', true);
+                }
+                loadSyncSettings(initialSource);
+
+                $body.find('.sync-settings-cancel').on('click', function () {
+                    layer.close(index);
+                });
+                $body.find('.sync-settings-save').on('click', function () {
+                    var $saveBtn = $(this);
+                    if ($saveBtn.hasClass('layui-btn-disabled') || $saveBtn.prop('disabled')) { return; }
+
+                    var raw = $body.find('input[name="sync_interval_ms"]').val();
+                    var interval = Number(raw);
+                    if (raw === '' || !Number.isInteger(interval) || interval < 0 || interval > 10000) {
+                        layer.msg('同步间隔应为 0~10000 的整数（毫秒）', { icon: 2, time: 2500 });
+                        return;
+                    }
+
+                    $saveBtn.addClass('layui-btn-disabled').prop('disabled', true);
+                    $.ajax({
+                        url: syncSettingsBase[syncSettingsSource] + '/sync-settings',
+                        type: 'POST',
+                        dataType: 'json',
+                        contentType: 'application/json',
+                        data: JSON.stringify({ sync_interval_ms: interval }),
+                        success: function (res) {
+                            if (res && res.code === 0) {
+                                layer.msg(res.message || '同步规则已保存', { icon: 1, time: 1500 });
+                                layer.close(index);
+                            } else {
+                                layer.msg((res && res.message) || '保存失败', { icon: 2, time: 2500 });
+                                $saveBtn.removeClass('layui-btn-disabled').prop('disabled', false);
+                            }
+                        },
+                        error: function (xhr) {
+                            apiError(xhr);
+                            $saveBtn.removeClass('layui-btn-disabled').prop('disabled', false);
+                        }
+                    });
+                });
+            },
+            end: function () {
+                syncSettingsLayerBody = null;
+            }
+        });
+    });
+
+    form.on('select(syncSettingsSource)', function (data) {
+        if (syncSettingsLayerBody) {
+            loadSyncSettings(data.value);
+        }
+    });
 });
 </script>
 </body>

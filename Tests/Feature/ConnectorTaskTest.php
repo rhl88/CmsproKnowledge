@@ -38,6 +38,8 @@ class ConnectorTaskTest extends KnowledgeTestCase
         $page->assertSee('layui-col-md4');
         $page->assertSee('定时任务');
         $page->assertSee('任务管理注册');
+        $page->assertSee('同步设置');
+        $page->assertSee('syncSettingsBtn', false);
         $page->assertSee('connectorDailyTimeRow', false);
         $page->assertSee('contentConnectorDailyTimeRow', false);
         $page->assertSee('connectorHour', false);
@@ -50,6 +52,10 @@ class ConnectorTaskTest extends KnowledgeTestCase
     {
         $this->actingPlainAdmin();
 
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings')->assertStatus(403);
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings')->assertStatus(403);
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/content/sync-settings')->assertStatus(403);
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/content/sync-settings')->assertStatus(403);
         $this->getJson('/api/admin/cmspro/knowledge/connectors/mddoc/task')->assertStatus(403);
         $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/task/register')->assertStatus(403);
         $this->getJson('/api/admin/cmspro/knowledge/connectors/content/task')->assertStatus(403);
@@ -203,6 +209,44 @@ class ConnectorTaskTest extends KnowledgeTestCase
         ]);
         $invalid->assertOk()->assertJsonPath('code', 40001);
         $this->assertStringContainsString('时间格式不正确', (string) $invalid->json('message'));
+    }
+
+    public function test_保存与读取两个连接器的同步间隔规则(): void
+    {
+        $this->actingAdmin();
+
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings', [
+            'sync_interval_ms' => 350,
+        ])->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.sync_interval_ms', 350);
+
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings')
+            ->assertOk()
+            ->assertJsonPath('data.sync_interval_ms', 350);
+
+        $this->assertDatabaseHas('app_cmspro_knowledge_connectors', [
+            'type' => 'mddoc',
+            'sync_interval_ms' => 350,
+        ]);
+
+        $this->postJson('/api/admin/cmspro/knowledge/connectors/content/sync-settings', [
+            'sync_interval_ms' => 1200,
+        ])->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.sync_interval_ms', 1200);
+
+        $this->getJson('/api/admin/cmspro/knowledge/connectors/content/sync-settings')
+            ->assertOk()
+            ->assertJsonPath('data.sync_interval_ms', 1200);
+
+        foreach ([-1, 10001, 'abc'] as $invalid) {
+            $response = $this->postJson('/api/admin/cmspro/knowledge/connectors/mddoc/sync-settings', [
+                'sync_interval_ms' => $invalid,
+            ]);
+            $response->assertOk()->assertJsonPath('code', 40001);
+            $this->assertStringContainsString('0~10000', (string) $response->json('message'));
+        }
     }
 
     protected function installTaskmgr(): void

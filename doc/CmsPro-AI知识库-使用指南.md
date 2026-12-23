@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.4.1 |
+| 应用版本 | 1.5.0 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 | 官方安装教程 | https://www.cmspro.cn/help/2 |
@@ -30,7 +30,7 @@
 | 片段重叠 | 100 | 相邻片段重叠字符数，0 ~ 500 |
 | 召回数量 | 5 | 检索默认返回的片段数量，1 ~ 20 |
 
-应用设置页顶部提供「检索设置」与「拓展功能」两个 Tab；「拓展功能」内再以子 Tab 分别展示「Markdown 文档同步」与「站点内容同步」。每个子 Tab 内采用左右布局：左侧为映射规则与同步配置，右侧为「定时任务」卡片（自动同步频率与注册到任务管理）。同步配置与状态独立于检索设置保存，不影响「检索设置」中的配置项，详见「3.1 同步 Markdown 文档（拓展功能）」「3.2 关联内容管理（站点内容同步）」。
+应用设置页顶部提供「检索设置」与「拓展功能」两个 Tab；「拓展功能」内再以子 Tab 分别展示「Markdown 文档同步」与「站点内容同步」。每个子 Tab 内采用左右布局：左侧为映射规则与同步配置，右侧为「定时任务」卡片（自动同步频率与注册到任务管理）；子 Tab 标题栏同行最右侧提供「同步设置」按钮，可在弹窗中选择同步来源并设置「同步间隔（毫秒）」以限制向量模型请求频率。同步配置与状态独立于检索设置保存，不影响「检索设置」中的配置项，详见「3.1 同步 Markdown 文档（拓展功能）」「3.2 关联内容管理（站点内容同步）」。
 
 ## 三、操作流程
 
@@ -127,11 +127,15 @@
 | GET | `/connectors/mddoc` | 读取 Markdown 文档连接器状态、映射规则与同步统计 |
 | POST | `/connectors/mddoc/config` | 保存同步频率、每天执行时间与映射目标（`sync_frequency`、`sync_time` HH:MM、`rules`） |
 | POST | `/connectors/mddoc/sync` | 立即同步一批（每次最多 25 篇，循环调用直到 `progress.done=true`） |
+| GET | `/connectors/mddoc/sync-settings` | 读取 Markdown 文档同步规则（`sync_interval_ms` 每篇间隔毫秒） |
+| POST | `/connectors/mddoc/sync-settings` | 保存 Markdown 文档同步规则（`sync_interval_ms` 0~10000） |
 | GET | `/connectors/mddoc/task` | 查询 Markdown 文档自动同步在任务管理中的注册状态与执行周期 |
 | POST | `/connectors/mddoc/task/register` | 将 Markdown 文档自动同步注册/更新到任务管理（按已保存的同步频率换算 Cron） |
 | GET | `/connectors/content` | 读取站点内容连接器状态、顶层分类映射规则与同步统计 |
 | POST | `/connectors/content/config` | 保存站点内容同步频率、每天执行时间与分类映射（`sync_frequency`、`sync_time` HH:MM、`rules`，来源为 `*` 或 `category:{id}`） |
 | POST | `/connectors/content/sync` | 立即同步一批内容（每次最多 25 篇，循环调用直到 `progress.done=true`） |
+| GET | `/connectors/content/sync-settings` | 读取站点内容同步规则（`sync_interval_ms` 每篇间隔毫秒） |
+| POST | `/connectors/content/sync-settings` | 保存站点内容同步规则（`sync_interval_ms` 0~10000） |
 | GET | `/connectors/content/task` | 查询站点内容自动同步在任务管理中的注册状态与执行周期 |
 | POST | `/connectors/content/task/register` | 将站点内容自动同步注册/更新到任务管理（按已保存的同步频率换算 Cron） |
 
@@ -164,6 +168,10 @@
 **7. 设置了自动同步但文档没有更新？**
 
 定时同步依赖站点已配置 Laravel 调度任务（每分钟执行 `php artisan schedule:run` / 等价计划任务），且「自动同步」不是「仅手动同步」。可先在「应用设置 → 拓展功能」对应子 Tab 左侧点击「立即同步」验证连接与源文档可读，并查看最近同步时间、状态与失败统计；若站点未配置调度器，可在右侧「定时任务」点击「一键注册到任务管理」，由任务管理应用（`cmspro.taskmgr`）按频率调度并查看执行日志。修改自动同步频率或每天执行时间并保存后，若此前已注册任务管理，请再次点击「更新任务注册」同步执行周期。选择「每天」时不会固定 0 点执行，而是按「执行时间」下拉中保存的时、分触发（默认 00:00）。
+
+**8. 同步时提示模型请求频率过高 / 被限流怎么办？**
+
+在「应用设置 → 拓展功能」子 Tab 标题栏右侧点击「同步设置」，选择对应同步来源（Markdown 文档同步 / 站点内容同步），填写「同步间隔（毫秒）」，例如 `500` 表示每篇实际执行索引/向量化的文档处理完后等待约 0.5 秒再处理下一篇；范围 0~10000，0 表示不等待。未变化被跳过的文档不会等待。建议从 300~1000 毫秒开始根据模型限流情况调整，保存后重新点击「立即同步」即可生效。
 
 **8. 为什么同步过来的文档不能编辑或删除？**
 
