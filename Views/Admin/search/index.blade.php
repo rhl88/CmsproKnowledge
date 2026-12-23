@@ -52,6 +52,27 @@
         .chat-msg-bubble a { color: #1e9fff; word-break: break-all; }
         .chat-msg-meta { margin-top: 6px; color: #5f5f5f; font-size: 12px; }
         .chat-msg-notice { margin-top: 6px; color: #ff5722; font-size: 12px; }
+        .chat-msg.pending .chat-msg-bubble { border-style: dashed; }
+        .chat-progress { min-width: 200px; }
+        .chat-progress-head { display: flex; align-items: center; gap: 8px; color: #5f5f5f; font-size: 13px; }
+        .chat-typing { display: inline-flex; align-items: center; gap: 3px; }
+        .chat-typing i { width: 5px; height: 5px; border-radius: 50%; background: #1e9fff; animation: chatTyping 1.2s infinite ease-in-out; }
+        .chat-typing i:nth-child(2) { animation-delay: 0.15s; }
+        .chat-typing i:nth-child(3) { animation-delay: 0.3s; }
+        .chat-progress-text { color: #000; }
+        .chat-progress-time { margin-left: auto; color: #5f5f5f; font-size: 12px; white-space: nowrap; }
+        .chat-progress-steps { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+        .chat-progress-step { display: inline-flex; align-items: center; gap: 5px; color: #5f5f5f; font-size: 12px; }
+        .chat-progress-step::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #e6e6e6; }
+        .chat-progress-step.is-active { color: #1e9fff; }
+        .chat-progress-step.is-active::before { background: #1e9fff; }
+        .chat-progress-step.is-done { color: #16b777; }
+        .chat-progress-step.is-done::before { background: #16b777; }
+        .chat-progress-error { color: #ff5722; font-size: 13px; }
+        @keyframes chatTyping {
+            0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+            40% { transform: translateY(-4px); opacity: 1; }
+        }
         .chat-refs { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e6e6e6; }
         .chat-ref { margin-bottom: 6px; color: #5f5f5f; font-size: 12px; line-height: 1.7; }
         .chat-ref strong { color: #000; }
@@ -311,9 +332,8 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
         }
     }
 
-    function apiError(xhr) {
-        if (xhr.status === 401) { return; }
-        var res = xhr.responseJSON || {};
+    function apiErrorMessage(xhr) {
+        var res = (xhr && xhr.responseJSON) || {};
         var msg = res.message || '请求失败';
         if (res.data && typeof res.data === 'object' && !Array.isArray(res.data)) {
             var keys = Object.keys(res.data);
@@ -322,7 +342,12 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
                 msg = Array.isArray(v) ? v[0] : v;
             }
         }
-        layer.msg(msg, { icon: 2, time: 3000 });
+        return msg;
+    }
+
+    function apiError(xhr) {
+        if (xhr.status === 401) { return; }
+        layer.msg(apiErrorMessage(xhr), { icon: 2, time: 3000 });
     }
 
     function renderResult(data) {
@@ -409,6 +434,11 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
     var chatHistory = [];
     var chatModeLabels = { prefetch: '预检索', tools: '工具调用', off: '关闭知识库' };
     var retrievalLabels = { vector: '向量检索', keyword: '关键词检索', none: '未检索' };
+    var chatSending = false;
+    var chatSeq = 0;
+    var currentChatPending = null;
+    var CHAT_SEND_HTML = '<i class="layui-icon layui-icon-release"></i> 发送';
+    var CHAT_SENDING_HTML = '<i class="layui-icon layui-icon-loading layui-anim layui-anim-rotate layui-anim-loop"></i> 生成中';
 
     function chatMetaText(data) {
         var knowledge = data.knowledge || {};
@@ -423,9 +453,12 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
         return parts.join(' · ');
     }
 
-    function appendChatMessage(role, text, data) {
+    function scrollChatToBottom() {
         var $box = $('#chatMessages');
-        $box.find('.chat-empty').remove();
+        $box.scrollTop($box.prop('scrollHeight'));
+    }
+
+    function buildChatMessage(role, text, data) {
         var $msg = $('<div class="chat-msg ' + (role === 'user' ? 'user' : 'assistant') + '"></div>');
         $msg.append('<div class="chat-msg-role">' + (role === 'user' ? '我' : 'AI 助手') + '</div>');
         $msg.append('<div class="chat-msg-bubble">' + (role === 'assistant' ? renderMarkdown(text || '') : escapeHtml(text || '')) + '</div>');
@@ -465,12 +498,124 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
             }
         }
 
+        return $msg;
+    }
+
+    function appendChatMessage(role, text, data) {
+        var $box = $('#chatMessages');
+        $box.find('.chat-empty').remove();
+        var $msg = buildChatMessage(role, text, data);
         $box.append($msg);
-        $box.scrollTop($box.prop('scrollHeight'));
+        scrollChatToBottom();
+        return $msg;
+    }
+
+    function chatProgressPlan(mode) {
+        if (mode === 'tools') {
+            return {
+                labels: ['理解问题', '调用知识库工具', '生成回复'],
+                statuses: ['正在理解你的问题…', 'AI 正在思考并调用知识库工具…', '正在整理工具结果并生成回复…'],
+                delays: [500, 1800]
+            };
+        }
+        if (mode === 'off') {
+            return {
+                labels: ['理解问题', '调用 AI 模型', '生成回复'],
+                statuses: ['正在理解你的问题…', '正在调用 AI 模型…', 'AI 正在生成回复…'],
+                delays: [400, 1300]
+            };
+        }
+        return {
+            labels: ['理解问题', '检索知识库', '生成回复'],
+            statuses: ['正在理解你的问题…', '正在检索知识库…', '正在整理资料并生成回复…'],
+            delays: [500, 1800]
+        };
+    }
+
+    function createChatPending(mode) {
+        var plan = chatProgressPlan(mode);
+        var $box = $('#chatMessages');
+        $box.find('.chat-empty').remove();
+
+        var stepsHtml = '';
+        plan.labels.forEach(function (label, index) {
+            stepsHtml += '<span class="chat-progress-step' + (index === 0 ? ' is-active' : '') + '">' + escapeHtml(label) + '</span>';
+        });
+
+        var $msg = $('<div class="chat-msg assistant pending"></div>');
+        $msg.append('<div class="chat-msg-role">AI 助手</div>');
+        $msg.append(
+            '<div class="chat-msg-bubble">' +
+                '<div class="chat-progress">' +
+                    '<div class="chat-progress-head">' +
+                        '<span class="chat-typing"><i></i><i></i><i></i></span>' +
+                        '<span class="chat-progress-text">' + escapeHtml(plan.statuses[0]) + '</span>' +
+                        '<span class="chat-progress-time">0.0s</span>' +
+                    '</div>' +
+                    '<div class="chat-progress-steps">' + stepsHtml + '</div>' +
+                '</div>' +
+            '</div>'
+        );
+        $box.append($msg);
+        scrollChatToBottom();
+
+        var stopped = false;
+        var startedAt = Date.now();
+        var $steps = $msg.find('.chat-progress-step');
+        var $text = $msg.find('.chat-progress-text');
+        var $time = $msg.find('.chat-progress-time');
+
+        function setStage(index) {
+            if (stopped || index >= plan.statuses.length) { return; }
+            $text.text(plan.statuses[index]);
+            $steps.removeClass('is-active is-done').each(function (i) {
+                if (i < index) {
+                    $(this).addClass('is-done');
+                } else if (i === index) {
+                    $(this).addClass('is-active');
+                }
+            });
+        }
+
+        var timers = plan.delays.map(function (delay, index) {
+            return setTimeout(function () { setStage(index + 1); }, delay);
+        });
+        var tick = setInterval(function () {
+            if (stopped) { return; }
+            $time.text(((Date.now() - startedAt) / 1000).toFixed(1) + 's');
+        }, 100);
+
+        return {
+            $el: $msg,
+            stop: function () {
+                if (stopped) { return; }
+                stopped = true;
+                clearInterval(tick);
+                timers.forEach(function (timer) { clearTimeout(timer); });
+            },
+            complete: function (answer, data) {
+                this.stop();
+                $msg.replaceWith(buildChatMessage('assistant', answer, data));
+                scrollChatToBottom();
+            },
+            fail: function (message) {
+                this.stop();
+                $msg.removeClass('pending');
+                $msg.find('.chat-msg-bubble').html('<div class="chat-progress-error"><i class="layui-icon layui-icon-tips"></i> ' + escapeHtml(message || '生成失败，请稍后重试') + '</div>');
+                scrollChatToBottom();
+            }
+        };
     }
 
     function resetChat() {
+        chatSeq++;
+        chatSending = false;
+        if (currentChatPending) {
+            currentChatPending.stop();
+            currentChatPending = null;
+        }
         chatHistory = [];
+        $('#chatSendBtn').removeClass('layui-btn-disabled').html(CHAT_SEND_HTML);
         $('#chatMessages').html('<div class="chat-empty">输入问题并点击「发送」，这里会展示 AI 真实回复、检索方式与命中的参考资料</div>');
     }
 
@@ -483,20 +628,26 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
         }
 
         var $btn = $('#chatSendBtn');
-        if ($btn.hasClass('layui-btn-disabled')) { return; }
+        if (chatSending) { return; }
 
         var kbId = parseInt($('select[name="chat_kb_id"]').val(), 10) || 0;
+        var mode = $('select[name="chat_mode"]').val() || 'prefetch';
         var payload = {
             message: message,
             kb_ids: kbId ? [kbId] : [],
-            mode: $('select[name="chat_mode"]').val() || 'prefetch',
+            mode: mode,
             model: $('select[name="chat_model"]').val() || '',
             system_prompt: $.trim($('textarea[name="chat_system_prompt"]').val() || ''),
             history: chatHistory.slice(-12)
         };
 
-        $btn.addClass('layui-btn-disabled');
-        var loading = layer.load(2);
+        chatSending = true;
+        var seq = ++chatSeq;
+        $btn.addClass('layui-btn-disabled').html(CHAT_SENDING_HTML);
+        appendChatMessage('user', message);
+        $input.val('');
+        currentChatPending = createChatPending(mode);
+
         $.ajax({
             url: '/api/admin/cmspro/knowledge/chat',
             type: 'POST',
@@ -504,21 +655,37 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
             contentType: 'application/json',
             data: JSON.stringify(payload),
             success: function (res) {
+                if (seq !== chatSeq) { return; }
                 if (res.code === 0) {
                     var data = res.data || {};
                     chatHistory.push({ role: 'user', content: message });
                     chatHistory.push({ role: 'assistant', content: data.answer || '' });
-                    appendChatMessage('user', message);
-                    appendChatMessage('assistant', data.answer || '', data);
-                    $input.val('');
+                    if (currentChatPending) {
+                        currentChatPending.complete(data.answer || '', data);
+                        currentChatPending = null;
+                    }
                 } else {
-                    layer.msg(res.message || '对话失败', { icon: 2, time: 3000 });
+                    var errorMessage = res.message || '对话失败';
+                    if (currentChatPending) {
+                        currentChatPending.fail(errorMessage);
+                        currentChatPending = null;
+                    }
+                    layer.msg(errorMessage, { icon: 2, time: 3000 });
                 }
             },
-            error: apiError,
+            error: function (xhr) {
+                if (seq !== chatSeq) { return; }
+                var errorMessage = xhr.status === 401 ? '登录已过期，请重新登录' : apiErrorMessage(xhr);
+                if (currentChatPending) {
+                    currentChatPending.fail(errorMessage);
+                    currentChatPending = null;
+                }
+                apiError(xhr);
+            },
             complete: function () {
-                layer.close(loading);
-                $btn.removeClass('layui-btn-disabled');
+                if (seq !== chatSeq) { return; }
+                chatSending = false;
+                $btn.removeClass('layui-btn-disabled').html(CHAT_SEND_HTML);
             }
         });
     }

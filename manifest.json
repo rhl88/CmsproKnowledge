@@ -2,7 +2,7 @@
     "id": "cmspro.knowledge",
     "name": "AI知识库",
     "description": "通用 AI 知识库：知识库与文档管理、文本切分与向量索引、语义检索测试与对外检索服务；无向量模型时自动降级为关键词检索仍可使用，复用 AI 基座的 Embedding / 重排能力，可供公众号助手等其它应用接入。",
-    "version": "1.2.5",
+    "version": "1.2.6",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-book",

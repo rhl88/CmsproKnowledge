@@ -71,6 +71,9 @@ class AdminPageTest extends KnowledgeTestCase
         $response->assertSee('CmsProUi/component/marked/marked.min.js', false);
         $response->assertSee('renderMarkdown', false);
         $response->assertSee('sanitizeHtml', false);
+        $response->assertSee('createChatPending', false);
+        $response->assertSee('chat-progress', false);
+        $response->assertSee('chatSending', false);
     }
 
     public function test_无权限访问后台页面返回403(): void
