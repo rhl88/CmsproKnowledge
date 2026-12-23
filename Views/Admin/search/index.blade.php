@@ -34,6 +34,22 @@
         .chat-msg-role { margin-bottom: 4px; color: #5f5f5f; font-size: 12px; }
         .chat-msg-bubble { max-width: 88%; padding: 10px 12px; border: 1px solid #e6e6e6; border-radius: 6px; background: #fff; color: #000; font-size: 13px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
         .chat-msg.user .chat-msg-bubble { border-color: #1e9fff; background: #1e9fff; color: #fff; }
+        .chat-msg-bubble p { margin: 0 0 8px; }
+        .chat-msg-bubble p:last-child { margin-bottom: 0; }
+        .chat-msg-bubble h1, .chat-msg-bubble h2, .chat-msg-bubble h3, .chat-msg-bubble h4 { margin: 10px 0 6px; color: #000; font-weight: 600; line-height: 1.5; }
+        .chat-msg-bubble h1 { font-size: 18px; }
+        .chat-msg-bubble h2 { font-size: 16px; }
+        .chat-msg-bubble h3, .chat-msg-bubble h4 { font-size: 14px; }
+        .chat-msg-bubble ul, .chat-msg-bubble ol { margin: 0 0 8px; padding-left: 20px; }
+        .chat-msg-bubble li { margin-bottom: 4px; }
+        .chat-msg-bubble code { padding: 1px 4px; border-radius: 3px; background: #f5f5f5; color: #000; font-family: Consolas, Monaco, monospace; font-size: 12px; }
+        .chat-msg-bubble pre { margin: 0 0 8px; padding: 10px 12px; overflow-x: auto; border: 1px solid #e6e6e6; border-radius: 4px; background: #f5f5f5; }
+        .chat-msg-bubble pre code { padding: 0; background: transparent; }
+        .chat-msg-bubble blockquote { margin: 0 0 8px; padding: 4px 10px; border-left: 3px solid #e6e6e6; color: #5f5f5f; }
+        .chat-msg-bubble table { width: 100%; margin: 0 0 8px; border-collapse: collapse; font-size: 12px; }
+        .chat-msg-bubble th, .chat-msg-bubble td { padding: 6px 8px; border: 1px solid #e6e6e6; text-align: left; }
+        .chat-msg-bubble th { background: #f5f5f5; font-weight: 600; }
+        .chat-msg-bubble a { color: #1e9fff; word-break: break-all; }
         .chat-msg-meta { margin-top: 6px; color: #5f5f5f; font-size: 12px; }
         .chat-msg-notice { margin-top: 6px; color: #ff5722; font-size: 12px; }
         .chat-refs { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e6e6e6; }
@@ -195,6 +211,7 @@
     </div>
 </div>
 
+<script src="{{ asset('CmsProUi/component/marked/marked.min.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
@@ -227,6 +244,71 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
     function escapeHtml(str) {
         return String(str === null || str === undefined ? '' : str)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function sanitizeHtml(html) {
+        var template = document.createElement('template');
+        template.innerHTML = html;
+        var allowed = {
+            P: 1, BR: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1,
+            STRONG: 1, B: 1, EM: 1, I: 1, DEL: 1, CODE: 1, PRE: 1,
+            UL: 1, OL: 1, LI: 1, BLOCKQUOTE: 1, HR: 1,
+            TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, A: 1
+        };
+        var walk = function (node) {
+            var children = Array.prototype.slice.call(node.childNodes);
+            children.forEach(function (child) {
+                if (child.nodeType !== 1) { return; }
+                var tag = child.tagName;
+                if (!allowed[tag]) {
+                    var text = document.createTextNode(child.textContent || '');
+                    node.replaceChild(text, child);
+                    return;
+                }
+                if (tag === 'A') {
+                    var href = child.getAttribute('href') || '';
+                    var safe = /^(https?:\/\/|mailto:|\/)/i.test(href);
+                    Array.prototype.slice.call(child.attributes).forEach(function (attr) {
+                        child.removeAttribute(attr.name);
+                    });
+                    if (safe) {
+                        child.setAttribute('href', href);
+                        child.setAttribute('target', '_blank');
+                        child.setAttribute('rel', 'noopener noreferrer');
+                    }
+                } else if (tag === 'TH' || tag === 'TD') {
+                    var align = child.getAttribute('align') || '';
+                    Array.prototype.slice.call(child.attributes).forEach(function (attr) {
+                        child.removeAttribute(attr.name);
+                    });
+                    if (/^(left|center|right)$/i.test(align)) { child.setAttribute('align', align); }
+                } else if (tag === 'CODE') {
+                    var lang = child.getAttribute('class') || '';
+                    Array.prototype.slice.call(child.attributes).forEach(function (attr) {
+                        child.removeAttribute(attr.name);
+                    });
+                    if (/^language-[a-z0-9_+-]+$/i.test(lang)) { child.setAttribute('class', lang); }
+                } else {
+                    Array.prototype.slice.call(child.attributes).forEach(function (attr) {
+                        child.removeAttribute(attr.name);
+                    });
+                }
+                walk(child);
+            });
+        };
+        walk(template.content);
+        return template.innerHTML;
+    }
+
+    function renderMarkdown(text) {
+        if (!window.marked || typeof window.marked.parse !== 'function') {
+            return escapeHtml(text);
+        }
+        try {
+            return sanitizeHtml(window.marked.parse(String(text === null || text === undefined ? '' : text), { gfm: true, breaks: true }));
+        } catch (e) {
+            return escapeHtml(text);
+        }
     }
 
     function apiError(xhr) {
@@ -346,7 +428,7 @@ layui.use(['element', 'form', 'layer', 'jquery'], function () {
         $box.find('.chat-empty').remove();
         var $msg = $('<div class="chat-msg ' + (role === 'user' ? 'user' : 'assistant') + '"></div>');
         $msg.append('<div class="chat-msg-role">' + (role === 'user' ? '我' : 'AI 助手') + '</div>');
-        $msg.append('<div class="chat-msg-bubble">' + escapeHtml(text || '') + '</div>');
+        $msg.append('<div class="chat-msg-bubble">' + (role === 'assistant' ? renderMarkdown(text || '') : escapeHtml(text || '')) + '</div>');
 
         if (role === 'assistant' && data) {
             $msg.append('<div class="chat-msg-meta">' + escapeHtml(chatMetaText(data)) + '</div>');

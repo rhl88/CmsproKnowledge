@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.2.2 |
+| 应用版本 | 1.2.3 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 
@@ -175,3 +175,4 @@ php artisan test app/Apps/CmsproKnowledge/Tests
 | 1.2.0 | 2026-12-22 | 新增 `KnowledgeToolService` 工具定义/执行器与 `kbOptions()`，提供 `cmspro_knowledge_tool_definition()` / `cmspro_knowledge_tool_run()` 助手函数；公众号助手已接入预检索与工具调用两种机制 |
 | 1.2.1 | 2026-12-23 | 文档管理列表支持双击文档行弹出详情预览（基本信息、索引状态、失败原因与完整正文） |
 | 1.2.2 | 2026-12-23 | 检索测试页新增「对话测试」Tab：调用 AI 基座语言模型真实对话，支持预检索 / 工具调用 / 关闭知识库三种机制、模型选择、系统提示词、多轮历史与参考资料 / 工具调用过程展示；新增 `KnowledgeChatService` 与 `POST /api/admin/cmspro/knowledge/chat` |
+| 1.2.3 | 2026-12-23 | 对话测试 AI 回复接入本地 `marked` 渲染 Markdown（标题、列表、加粗、代码块、表格、引用、链接），渲染结果经白名单清洗防 XSS，用户消息保持纯文本 |

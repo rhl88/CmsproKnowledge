@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | AI知识库 |
-| 应用版本 | 1.2.2 |
+| 应用版本 | 1.2.3 |
 | 应用 ID | `cmspro.knowledge` |
 | 文档更新日期 | 2026-12-23 |
 | 适用框架 | CmsPro v5（Laravel 13.8 + PHP 8.3） |
@@ -57,6 +57,7 @@ AI 知识库是 CMSPRO 的通用知识检索底座，负责资料管理、文本
 - 对接机制：预检索（先检索再拼入系统提示词）、工具调用（注册 `knowledge_search` 工具由模型按需调用，失败自动回退预检索并提示）、关闭知识库（普通 AI 对话，便于对比）。
 - 可选回答模型（默认跟随 AI 基座默认模型）、自定义系统提示词、发送历史消息（最近 12 条，仅 user / assistant）。
 - 返回 AI 回复、实际机制、检索方式、命中资料数、工具调用次数与耗时；命中资料以参考资料列表展示，并保留降级说明。
+- AI 回复使用本地 `CmsProUi/component/marked/marked.min.js` 渲染 Markdown，并经标签/属性白名单清洗后展示；用户消息保持纯文本。
 - 接口：`POST /api/admin/cmspro/knowledge/chat`，沿用 `cmspro.knowledge.search.query` 权限。
 
 ### 4. 应用设置
