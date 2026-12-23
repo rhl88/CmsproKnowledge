@@ -39,6 +39,8 @@ class KnowledgeDocument extends BaseModel
 
     public const SOURCE_MDDOC = 'mddoc';
 
+    public const SOURCE_CONTENT = 'content';
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_READY = 'ready';
@@ -53,6 +55,7 @@ class KnowledgeDocument extends BaseModel
         self::SOURCE_TEXT => '手动录入',
         self::SOURCE_FILE => '文件上传',
         self::SOURCE_MDDOC => 'Markdown文档',
+        self::SOURCE_CONTENT => '站点内容',
     ];
 
     public const STATUS_LABELS = [
@@ -102,6 +105,9 @@ class KnowledgeDocument extends BaseModel
      */
     public function isReadOnly(): bool
     {
-        return (string) $this->source_type === self::SOURCE_MDDOC;
+        return in_array((string) $this->source_type, [
+            self::SOURCE_MDDOC,
+            self::SOURCE_CONTENT,
+        ], true);
     }
 }

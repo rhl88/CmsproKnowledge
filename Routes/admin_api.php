@@ -42,7 +42,10 @@ Route::post('/chat', [SearchController::class, 'chat'])->name('chat.test');
 Route::get('/settings', [SettingController::class, 'show'])->name('settings.show');
 Route::post('/settings/save', [SettingController::class, 'save'])->name('settings.save');
 
-// ── 拓展功能（Markdown 文档连接器）───────────────────────────
+// ── 拓展功能（Markdown 文档连接器 / 站点内容连接器）────────────
 Route::get('/connectors/mddoc', [ConnectorController::class, 'panel'])->name('connectors.mddoc.panel');
 Route::post('/connectors/mddoc/config', [ConnectorController::class, 'saveConfig'])->name('connectors.mddoc.config');
 Route::post('/connectors/mddoc/sync', [ConnectorController::class, 'sync'])->name('connectors.mddoc.sync');
+Route::get('/connectors/content', [ConnectorController::class, 'contentPanel'])->name('connectors.content.panel');
+Route::post('/connectors/content/config', [ConnectorController::class, 'contentSaveConfig'])->name('connectors.content.config');
+Route::post('/connectors/content/sync', [ConnectorController::class, 'contentSync'])->name('connectors.content.sync');

@@ -2,6 +2,7 @@
 
 namespace App\Apps\CmsproKnowledge;
 
+use App\Apps\CmsproKnowledge\Services\ContentSyncService;
 use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
@@ -59,6 +60,12 @@ class ServiceProvider extends BaseServiceProvider
                 app(MarkdownSyncService::class)->runScheduled();
             })->everyMinute()
                 ->name('cmspro.knowledge.mddoc-sync')
+                ->withoutOverlapping(10);
+
+            $schedule->call(function () {
+                app(ContentSyncService::class)->runScheduled();
+            })->everyMinute()
+                ->name('cmspro.knowledge.content-sync')
                 ->withoutOverlapping(10);
         });
     }

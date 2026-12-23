@@ -26,6 +26,9 @@
         .connector-card { background: #fff; border-radius: var(--global-border-radius); padding: 0 15px 15px; }
         .connector-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 10px; border-bottom: 1px solid #e6e6e6; }
         .connector-title { font-size: 15px; font-weight: 600; color: #000; }
+        .connector-section + .connector-section { margin-top: 16px; padding-top: 16px; border-top: 1px dashed #e6e6e6; }
+        .connector-rules { max-height: 280px; overflow-y: auto; }
+        .connector-rule-label { overflow: hidden; text-overflow: ellipsis; }
         .connector-sub { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
         .connector-sub-name { font-size: 14px; font-weight: 600; color: #000; }
         .connector-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; line-height: 20px; }
@@ -65,6 +68,14 @@
     $connectorFrequency = is_array($connectorPanel['frequency_options'] ?? null) ? $connectorPanel['frequency_options'] : [];
     $currentFrequency = (int) ($connectorInfo['sync_frequency'] ?? 0);
     $connectorStats = is_array($connectorInfo['last_stats'] ?? null) ? $connectorInfo['last_stats'] : [];
+    $contentConnectorPanel = is_array($contentConnectorPanel ?? null) ? $contentConnectorPanel : [];
+    $contentConnectorInstalled = ! empty($contentConnectorPanel['installed']);
+    $contentConnectorInfo = is_array($contentConnectorPanel['connector'] ?? null) ? $contentConnectorPanel['connector'] : [];
+    $contentConnectorRules = is_array($contentConnectorPanel['rules'] ?? null) ? $contentConnectorPanel['rules'] : [];
+    $contentConnectorBases = is_array($contentConnectorPanel['bases'] ?? null) ? $contentConnectorPanel['bases'] : [];
+    $contentConnectorFrequency = is_array($contentConnectorPanel['frequency_options'] ?? null) ? $contentConnectorPanel['frequency_options'] : [];
+    $currentContentFrequency = (int) ($contentConnectorInfo['sync_frequency'] ?? 0);
+    $contentConnectorStats = is_array($contentConnectorInfo['last_stats'] ?? null) ? $contentConnectorInfo['last_stats'] : [];
 @endphp
 <div class="pear-container">
     <div class="layui-row layui-col-space15">
@@ -129,71 +140,144 @@
                     <span class="connector-title">拓展功能</span>
                     <i class="layui-icon layui-icon-app" style="color:#5f5f5f;"></i>
                 </div>
-                <div class="connector-sub">
-                    <span class="connector-sub-name">Markdown 文档同步</span>
-                    @if($connectorInstalled)
-                        <span class="connector-badge connector-badge-on">已启用</span>
-                    @else
-                        <span class="connector-badge connector-badge-off">未启用</span>
+                <div class="connector-section">
+                    <div class="connector-sub">
+                        <span class="connector-sub-name">Markdown 文档同步</span>
+                        @if($connectorInstalled)
+                            <span class="connector-badge connector-badge-on">已启用</span>
+                        @else
+                            <span class="connector-badge connector-badge-off">未启用</span>
+                        @endif
+                    </div>
+                    <div class="connector-desc">连接「Markdown文档」应用，将目录树按一级目录映射同步为知识库文档；同步文档只读，修改请回原文档应用。</div>
+                    @if(! $connectorInstalled)
+                        <div class="connector-note">未检测到已启用的「Markdown文档」应用，同步暂不可用，请先安装并启用该应用。</div>
                     @endif
-                </div>
-                <div class="connector-desc">连接「Markdown文档」应用，将目录树按一级目录映射同步为知识库文档；同步文档只读，修改请回原文档应用。</div>
-                @if(! $connectorInstalled)
-                    <div class="connector-note">未检测到已启用的「Markdown文档」应用，同步暂不可用，请先安装并启用该应用。</div>
-                @endif
-                <form class="layui-form" lay-filter="connectorForm" onsubmit="return false;">
-                    @foreach($connectorRules as $rule)
+                    <form class="layui-form" lay-filter="connectorForm" onsubmit="return false;">
+                        @foreach($connectorRules as $rule)
+                            <div class="layui-form-item">
+                                <label class="layui-form-label connector-rule-label" title="{{ $rule['source_path'] }}">{{ $rule['source_path'] }}</label>
+                                <div class="layui-input-block">
+                                    <select name="rule_kb_{{ $loop->index }}" data-rule-path="{{ $rule['source_path'] }}" lay-search @if(! $canManage) disabled @endif>
+                                        <option value="0" @if((int) $rule['kb_id'] === 0) selected @endif>自动：{{ $rule['auto_kb_name'] }}</option>
+                                        @foreach($connectorBases as $base)
+                                            <option value="{{ $base['id'] }}" @if((int) $base['id'] === (int) $rule['kb_id']) selected @endif>{{ $base['name'] }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                        @endforeach
                         <div class="layui-form-item">
-                            <label class="layui-form-label" title="{{ $rule['source_path'] }}">{{ $rule['source_path'] }}</label>
+                            <label class="layui-form-label">自动同步</label>
                             <div class="layui-input-block">
-                                <select name="rule_kb_{{ $loop->index }}" data-rule-path="{{ $rule['source_path'] }}" lay-search @if(! $canManage) disabled @endif>
-                                    <option value="0" @if((int) $rule['kb_id'] === 0) selected @endif>自动：{{ $rule['auto_kb_name'] }}</option>
-                                    @foreach($connectorBases as $base)
-                                        <option value="{{ $base['id'] }}" @if((int) $base['id'] === (int) $rule['kb_id']) selected @endif>{{ $base['name'] }}</option>
+                                <select id="connectorFrequency" name="sync_frequency" @if(! $canManage) disabled @endif>
+                                    @foreach($connectorFrequency as $minutes => $label)
+                                        <option value="{{ $minutes }}" @if((int) $minutes === $currentFrequency) selected @endif>{{ $label }}</option>
                                     @endforeach
                                 </select>
                             </div>
                         </div>
-                    @endforeach
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">自动同步</label>
-                        <div class="layui-input-block">
-                            <select id="connectorFrequency" name="sync_frequency" @if(! $canManage) disabled @endif>
-                                @foreach($connectorFrequency as $minutes => $label)
-                                    <option value="{{ $minutes }}" @if((int) $minutes === $currentFrequency) selected @endif>{{ $label }}</option>
-                                @endforeach
-                            </select>
+                    </form>
+                    <div class="connector-actions">
+                        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm @if(! $canManage) layui-btn-disabled @endif" id="connectorSaveBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $canManage) disabled @endif>
+                            <i class="layui-icon layui-icon-ok"></i> 保存配置
+                        </button>
+                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm @if(! $connectorInstalled || ! $canManage) layui-btn-disabled @endif" id="connectorSyncBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $connectorInstalled || ! $canManage) disabled @endif>
+                            <i class="layui-icon layui-icon-refresh"></i> 立即同步
+                        </button>
+                    </div>
+                    <div class="connector-progress" id="connectorProgressBox" style="display:none;">
+                        <div class="connector-progress-head">
+                            <span id="connectorProgressLabel">等待同步</span>
+                            <span id="connectorProgressPercent">0%</span>
+                        </div>
+                        <div class="layui-progress" lay-showpercent="false">
+                            <div class="layui-progress-bar" id="connectorProgressBar" lay-percent="0%" style="width:0%;"></div>
                         </div>
                     </div>
-                </form>
-                <div class="connector-actions">
-                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm @if(! $canManage) layui-btn-disabled @endif" id="connectorSaveBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $canManage) disabled @endif>
-                        <i class="layui-icon layui-icon-ok"></i> 保存配置
-                    </button>
-                    <button type="button" class="layui-btn layui-btn-normal layui-btn-sm @if(! $connectorInstalled || ! $canManage) layui-btn-disabled @endif" id="connectorSyncBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $connectorInstalled || ! $canManage) disabled @endif>
-                        <i class="layui-icon layui-icon-refresh"></i> 立即同步
-                    </button>
-                </div>
-                <div class="connector-progress" id="connectorProgressBox" style="display:none;">
-                    <div class="connector-progress-head">
-                        <span id="connectorProgressLabel">等待同步</span>
-                        <span id="connectorProgressPercent">0%</span>
-                    </div>
-                    <div class="layui-progress" lay-showpercent="false">
-                        <div class="layui-progress-bar" id="connectorProgressBar" lay-percent="0%" style="width:0%;"></div>
+                    <div class="connector-status">
+                        <div class="connector-status-row">
+                            <span class="connector-status-key">最近同步</span>
+                            <span class="connector-status-val" id="connectorLastSync">{{ ($connectorInfo['last_sync_at'] ?? '') !== '' ? $connectorInfo['last_sync_at'] : '尚未同步' }}</span>
+                        </div>
+                        <div class="connector-status-row">
+                            <span class="connector-status-key">同步状态</span>
+                            <span class="connector-status-val" id="connectorLastStatus">{{ $connectorInfo['last_sync_status_label'] ?? '未同步' }}</span>
+                        </div>
+                        <div class="connector-status-detail" id="connectorStatsDetail">新增 {{ (int) ($connectorStats['created'] ?? 0) }} · 更新 {{ (int) ($connectorStats['updated'] ?? 0) }} · 跳过 {{ (int) ($connectorStats['skipped'] ?? 0) }} · 源缺失 {{ (int) ($connectorStats['missing'] ?? 0) }} · 失败 {{ (int) ($connectorStats['failed'] ?? 0) }}</div>
+                        <div class="connector-status-detail" id="connectorMessage">{{ ($connectorInfo['last_sync_message'] ?? '') !== '' ? $connectorInfo['last_sync_message'] : '—' }}</div>
                     </div>
                 </div>
-                <div class="connector-status">
-                    <div class="connector-status-row">
-                        <span class="connector-status-key">最近同步</span>
-                        <span class="connector-status-val" id="connectorLastSync">{{ ($connectorInfo['last_sync_at'] ?? '') !== '' ? $connectorInfo['last_sync_at'] : '尚未同步' }}</span>
+
+                <div class="connector-section">
+                    <div class="connector-sub">
+                        <span class="connector-sub-name">站点内容同步</span>
+                        @if($contentConnectorInstalled)
+                            <span class="connector-badge connector-badge-on">已启用</span>
+                        @else
+                            <span class="connector-badge connector-badge-off">未启用</span>
+                        @endif
                     </div>
-                    <div class="connector-status-row">
-                        <span class="connector-status-key">同步状态</span>
-                        <span class="connector-status-val" id="connectorLastStatus">{{ $connectorInfo['last_sync_status_label'] ?? '未同步' }}</span>
+                    <div class="connector-desc">关联「内容管理」中的已发布内容，按内容分类映射同步为知识库文档；草稿、下线或删除的内容同步时标记源缺失，同步文档只读，修改请回内容管理。</div>
+                    @if(! $contentConnectorInstalled)
+                        <div class="connector-note">未检测到可用的内容管理数据表，站点内容同步暂不可用。</div>
+                    @endif
+                    <form class="layui-form" lay-filter="contentConnectorForm" onsubmit="return false;">
+                        <div class="connector-rules">
+                            @foreach($contentConnectorRules as $rule)
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label connector-rule-label" title="{{ $rule['label'] }}">{{ $rule['label'] }}</label>
+                                    <div class="layui-input-block">
+                                        <select name="content_rule_kb_{{ $loop->index }}" data-rule-path="{{ $rule['source_path'] }}" lay-search @if(! $canManage) disabled @endif>
+                                            <option value="0" @if((int) $rule['kb_id'] === 0) selected @endif>自动：{{ $rule['auto_kb_name'] }}</option>
+                                            @foreach($contentConnectorBases as $base)
+                                                <option value="{{ $base['id'] }}" @if((int) $base['id'] === (int) $rule['kb_id']) selected @endif>{{ $base['name'] }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="layui-form-item">
+                            <label class="layui-form-label">自动同步</label>
+                            <div class="layui-input-block">
+                                <select id="contentConnectorFrequency" name="sync_frequency" @if(! $canManage) disabled @endif>
+                                    @foreach($contentConnectorFrequency as $minutes => $label)
+                                        <option value="{{ $minutes }}" @if((int) $minutes === $currentContentFrequency) selected @endif>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                    </form>
+                    <div class="connector-actions">
+                        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm @if(! $canManage) layui-btn-disabled @endif" id="contentConnectorSaveBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $canManage) disabled @endif>
+                            <i class="layui-icon layui-icon-ok"></i> 保存配置
+                        </button>
+                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm @if(! $contentConnectorInstalled || ! $canManage) layui-btn-disabled @endif" id="contentConnectorSyncBtn" data-permission="cmspro.knowledge.settings.manage" @if(! $contentConnectorInstalled || ! $canManage) disabled @endif>
+                            <i class="layui-icon layui-icon-refresh"></i> 立即同步
+                        </button>
                     </div>
-                    <div class="connector-status-detail" id="connectorStatsDetail">新增 {{ (int) ($connectorStats['created'] ?? 0) }} · 更新 {{ (int) ($connectorStats['updated'] ?? 0) }} · 跳过 {{ (int) ($connectorStats['skipped'] ?? 0) }} · 源缺失 {{ (int) ($connectorStats['missing'] ?? 0) }} · 失败 {{ (int) ($connectorStats['failed'] ?? 0) }}</div>
-                    <div class="connector-status-detail" id="connectorMessage">{{ ($connectorInfo['last_sync_message'] ?? '') !== '' ? $connectorInfo['last_sync_message'] : '—' }}</div>
+                    <div class="connector-progress" id="contentConnectorProgressBox" style="display:none;">
+                        <div class="connector-progress-head">
+                            <span id="contentConnectorProgressLabel">等待同步</span>
+                            <span id="contentConnectorProgressPercent">0%</span>
+                        </div>
+                        <div class="layui-progress" lay-showpercent="false">
+                            <div class="layui-progress-bar" id="contentConnectorProgressBar" lay-percent="0%" style="width:0%;"></div>
+                        </div>
+                    </div>
+                    <div class="connector-status">
+                        <div class="connector-status-row">
+                            <span class="connector-status-key">最近同步</span>
+                            <span class="connector-status-val" id="contentConnectorLastSync">{{ ($contentConnectorInfo['last_sync_at'] ?? '') !== '' ? $contentConnectorInfo['last_sync_at'] : '尚未同步' }}</span>
+                        </div>
+                        <div class="connector-status-row">
+                            <span class="connector-status-key">同步状态</span>
+                            <span class="connector-status-val" id="contentConnectorLastStatus">{{ $contentConnectorInfo['last_sync_status_label'] ?? '未同步' }}</span>
+                        </div>
+                        <div class="connector-status-detail" id="contentConnectorStatsDetail">新增 {{ (int) ($contentConnectorStats['created'] ?? 0) }} · 更新 {{ (int) ($contentConnectorStats['updated'] ?? 0) }} · 跳过 {{ (int) ($contentConnectorStats['skipped'] ?? 0) }} · 源缺失 {{ (int) ($contentConnectorStats['missing'] ?? 0) }} · 失败 {{ (int) ($contentConnectorStats['failed'] ?? 0) }}</div>
+                        <div class="connector-status-detail" id="contentConnectorMessage">{{ ($contentConnectorInfo['last_sync_message'] ?? '') !== '' ? $contentConnectorInfo['last_sync_message'] : '—' }}</div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -286,22 +370,20 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         });
     });
 
-    // ── 拓展功能：Markdown 文档连接器 ─────────────────────────
-    var connectorSyncing = false;
-
-    function applyConnectorSummary(summary) {
+    // ── 拓展功能：Markdown 文档连接器 / 站点内容连接器 ────────────
+    function applyConnectorSummary(prefix, summary) {
         if (!summary || typeof summary !== 'object') { return; }
         if (summary.last_sync_at) {
-            $('#connectorLastSync').text(summary.last_sync_at);
+            $('#' + prefix + 'LastSync').text(summary.last_sync_at);
         }
         if (summary.last_sync_status_label) {
-            $('#connectorLastStatus').text(summary.last_sync_status_label);
+            $('#' + prefix + 'LastStatus').text(summary.last_sync_status_label);
         }
         if (summary.last_sync_message !== undefined) {
-            $('#connectorMessage').text(summary.last_sync_message || '—');
+            $('#' + prefix + 'Message').text(summary.last_sync_message || '—');
         }
         var stats = summary.last_stats || {};
-        $('#connectorStatsDetail').text(
+        $('#' + prefix + 'StatsDetail').text(
             '新增 ' + (stats.created || 0)
             + ' · 更新 ' + (stats.updated || 0)
             + ' · 跳过 ' + (stats.skipped || 0)
@@ -310,16 +392,16 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         );
     }
 
-    function applyConnectorProgress(progress) {
+    function applyConnectorProgress(prefix, progress) {
         var offset = parseInt(progress.offset || 0, 10);
         var total = parseInt(progress.total || 0, 10);
         var percent = Math.max(0, Math.min(100, parseInt(progress.percent || 0, 10)));
-        $('#connectorProgressBox').show();
-        $('#connectorProgressBar').css('width', percent + '%').attr('lay-percent', percent + '%');
-        $('#connectorProgressPercent').text(percent + '%');
-        $('#connectorProgressLabel').text(progress.done ? '同步完成' : ('正在同步 ' + offset + ' / ' + total));
+        $('#' + prefix + 'ProgressBox').show();
+        $('#' + prefix + 'ProgressBar').css('width', percent + '%').attr('lay-percent', percent + '%');
+        $('#' + prefix + 'ProgressPercent').text(percent + '%');
+        $('#' + prefix + 'ProgressLabel').text(progress.done ? '同步完成' : ('正在同步 ' + offset + ' / ' + total));
         var stats = progress.stats || {};
-        $('#connectorStatsDetail').text(
+        $('#' + prefix + 'StatsDetail').text(
             '新增 ' + (stats.created || 0)
             + ' · 更新 ' + (stats.updated || 0)
             + ' · 跳过 ' + (stats.skipped || 0)
@@ -328,97 +410,114 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         );
     }
 
-    function stopConnectorSync() {
-        connectorSyncing = false;
-        $('#connectorSyncBtn').removeClass('layui-btn-disabled');
+    function createConnectorSync(prefix, baseUrl) {
+        var syncing = false;
+        function stop() {
+            syncing = false;
+            $('#' + prefix + 'SyncBtn').removeClass('layui-btn-disabled');
+        }
+        function run() {
+            if (syncing) { return; }
+            syncing = true;
+            $('#' + prefix + 'SyncBtn').addClass('layui-btn-disabled');
+            $('#' + prefix + 'ProgressBox').show();
+            $('#' + prefix + 'ProgressLabel').text('正在准备同步...');
+            $('#' + prefix + 'ProgressPercent').text('0%');
+            $('#' + prefix + 'ProgressBar').css('width', '0%').attr('lay-percent', '0%');
+
+            function next() {
+                $.ajax({
+                    url: baseUrl + '/sync',
+                    type: 'POST',
+                    dataType: 'json',
+                    contentType: 'application/json',
+                    data: '{}',
+                    success: function (res) {
+                        if (!res || res.code !== 0) {
+                            layer.msg((res && res.message) || '同步失败', { icon: 2, time: 2500 });
+                            stop();
+                            return;
+                        }
+                        var data = res.data || {};
+                        applyConnectorSummary(prefix, data.connector || {});
+                        applyConnectorProgress(prefix, data.progress || {});
+                        if (data.progress && data.progress.done) {
+                            var status = (data.connector && data.connector.last_sync_status) || '';
+                            layer.msg(res.message || '同步完成', { icon: status === 'success' ? 1 : 2, time: 2500 });
+                            stop();
+                            return;
+                        }
+                        next();
+                    },
+                    error: function (xhr) {
+                        apiError(xhr);
+                        stop();
+                    }
+                });
+            }
+
+            next();
+        }
+        return { run: run, isSyncing: function () { return syncing; } };
     }
 
-    function runConnectorSync() {
-        if (connectorSyncing) { return; }
-        connectorSyncing = true;
-        $('#connectorSyncBtn').addClass('layui-btn-disabled');
-        $('#connectorProgressBox').show();
-        $('#connectorProgressLabel').text('正在准备同步...');
-        $('#connectorProgressPercent').text('0%');
-        $('#connectorProgressBar').css('width', '0%').attr('lay-percent', '0%');
+    var markdownConnector = createConnectorSync('connector', '/api/admin/cmspro/knowledge/connectors/mddoc');
+    var contentConnector = createConnectorSync('contentConnector', '/api/admin/cmspro/knowledge/connectors/content');
 
-        function next() {
+    $('#connectorSyncBtn').on('click', function () {
+        if ($(this).hasClass('layui-btn-disabled') || markdownConnector.isSyncing()) { return; }
+        markdownConnector.run();
+    });
+
+    $('#contentConnectorSyncBtn').on('click', function () {
+        if ($(this).hasClass('layui-btn-disabled') || contentConnector.isSyncing()) { return; }
+        contentConnector.run();
+    });
+
+    function bindConnectorSave(btnId, prefix, baseUrl) {
+        $(btnId).on('click', function () {
+            var $btn = $(this);
+            if ($btn.hasClass('layui-btn-disabled')) { return; }
+
+            var $section = $btn.closest('.connector-section');
+            var rules = [];
+            $section.find('[data-rule-path]').each(function () {
+                rules.push({
+                    source_path: String($(this).attr('data-rule-path') || ''),
+                    kb_id: parseInt($(this).val(), 10) || 0
+                });
+            });
+            var payload = {
+                sync_frequency: parseInt($section.find('select[name="sync_frequency"]').val(), 10) || 0,
+                rules: rules
+            };
+
+            $btn.addClass('layui-btn-disabled');
+            var loading = layer.load(2);
             $.ajax({
-                url: '/api/admin/cmspro/knowledge/connectors/mddoc/sync',
+                url: baseUrl + '/config',
                 type: 'POST',
                 dataType: 'json',
                 contentType: 'application/json',
-                data: '{}',
+                data: JSON.stringify(payload),
+                complete: function () { layer.close(loading); $btn.removeClass('layui-btn-disabled'); },
                 success: function (res) {
-                    if (!res || res.code !== 0) {
-                        layer.msg((res && res.message) || '同步失败', { icon: 2, time: 2500 });
-                        stopConnectorSync();
-                        return;
+                    if (res.code === 0) {
+                        if (res.data && res.data.connector) {
+                            applyConnectorSummary(prefix, res.data.connector);
+                        }
+                        layer.msg(res.message || '连接器配置已保存', { icon: 1, time: 1500 });
+                    } else {
+                        layer.msg(res.message || '保存失败', { icon: 2, time: 2500 });
                     }
-                    var data = res.data || {};
-                    applyConnectorSummary(data.connector || {});
-                    applyConnectorProgress(data.progress || {});
-                    if (data.progress && data.progress.done) {
-                        var status = (data.connector && data.connector.last_sync_status) || '';
-                        layer.msg(res.message || '同步完成', { icon: status === 'success' ? 1 : 2, time: 2500 });
-                        stopConnectorSync();
-                        return;
-                    }
-                    next();
                 },
-                error: function (xhr) {
-                    apiError(xhr);
-                    stopConnectorSync();
-                }
+                error: apiError
             });
-        }
-
-        next();
+        });
     }
 
-    $('#connectorSyncBtn').on('click', function () {
-        if ($(this).hasClass('layui-btn-disabled') || connectorSyncing) { return; }
-        runConnectorSync();
-    });
-
-    $('#connectorSaveBtn').on('click', function () {
-        var $btn = $(this);
-        if ($btn.hasClass('layui-btn-disabled')) { return; }
-
-        var rules = [];
-        $('[data-rule-path]').each(function () {
-            rules.push({
-                source_path: String($(this).attr('data-rule-path') || ''),
-                kb_id: parseInt($(this).val(), 10) || 0
-            });
-        });
-        var payload = {
-            sync_frequency: parseInt($('#connectorFrequency').val(), 10) || 0,
-            rules: rules
-        };
-
-        $btn.addClass('layui-btn-disabled');
-        var loading = layer.load(2);
-        $.ajax({
-            url: '/api/admin/cmspro/knowledge/connectors/mddoc/config',
-            type: 'POST',
-            dataType: 'json',
-            contentType: 'application/json',
-            data: JSON.stringify(payload),
-            complete: function () { layer.close(loading); $btn.removeClass('layui-btn-disabled'); },
-            success: function (res) {
-                if (res.code === 0) {
-                    if (res.data && res.data.connector) {
-                        applyConnectorSummary(res.data.connector);
-                    }
-                    layer.msg(res.message || '连接器配置已保存', { icon: 1, time: 1500 });
-                } else {
-                    layer.msg(res.message || '保存失败', { icon: 2, time: 2500 });
-                }
-            },
-            error: apiError
-        });
-    });
+    bindConnectorSave('#connectorSaveBtn', 'connector', '/api/admin/cmspro/knowledge/connectors/mddoc');
+    bindConnectorSave('#contentConnectorSaveBtn', 'contentConnector', '/api/admin/cmspro/knowledge/connectors/content');
 });
 </script>
 </body>

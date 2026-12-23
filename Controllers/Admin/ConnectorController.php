@@ -3,16 +3,17 @@
 namespace App\Apps\CmsproKnowledge\Controllers\Admin;
 
 use App\Apps\CmsproKnowledge\Controllers\Admin\Concerns\AdminApi;
+use App\Apps\CmsproKnowledge\Services\ContentSyncService;
 use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 /**
- * 外部文档连接器管理
+ * 外部数据连接器管理
  *
  * 页面设置页右侧「拓展功能」卡片调用：
- * - 读取连接器状态与映射规则
+ * - 读取连接器状态与映射规则（Markdown 文档 / 站点内容）
  * - 保存同步频率 / 映射目标
  * - 立即同步（每次处理一批，前端循环调用直至 done=true）
  */
@@ -20,36 +21,64 @@ class ConnectorController
 {
     use AdminApi;
 
-    public function __construct(private readonly MarkdownSyncService $syncService)
-    {
+    public function __construct(
+        private readonly MarkdownSyncService $markdownService,
+        private readonly ContentSyncService $contentService
+    ) {
     }
 
     public function panel(): JsonResponse
     {
-        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
-            return $this->deny();
-        }
+        return $this->panelOf($this->markdownService);
+    }
 
-        return $this->ok($this->syncService->panelData());
+    public function contentPanel(): JsonResponse
+    {
+        return $this->panelOf($this->contentService);
     }
 
     public function saveConfig(Request $request): JsonResponse
+    {
+        return $this->saveOf($this->markdownService, $request, 'Markdown 文档');
+    }
+
+    public function contentSaveConfig(Request $request): JsonResponse
+    {
+        return $this->saveOf($this->contentService, $request, '站点内容');
+    }
+
+    public function sync(): JsonResponse
+    {
+        return $this->syncOf($this->markdownService, 'Markdown 文档');
+    }
+
+    public function contentSync(): JsonResponse
+    {
+        return $this->syncOf($this->contentService, '站点内容');
+    }
+
+    private function panelOf(MarkdownSyncService|ContentSyncService $service): JsonResponse
     {
         if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
             return $this->deny();
         }
 
-        $rules = $request->input('rules', []);
-        if (is_string($rules)) {
-            $decoded = json_decode($rules, true);
-            $rules = is_array($decoded) ? $decoded : [];
-        }
-        if (! is_array($rules)) {
-            $rules = [];
+        return $this->ok($service->panelData());
+    }
+
+    private function saveOf(
+        MarkdownSyncService|ContentSyncService $service,
+        Request $request,
+        string $label
+    ): JsonResponse {
+        if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
+            return $this->deny();
         }
 
+        $rules = $this->normalizeRules($request);
+
         try {
-            $panel = $this->syncService->saveConfig([
+            $panel = $service->saveConfig([
                 'sync_frequency' => (int) $request->input('sync_frequency', 0),
                 'rules' => $rules,
             ]);
@@ -58,20 +87,22 @@ class ConnectorController
         } catch (\InvalidArgumentException $e) {
             return $this->fail($e->getMessage());
         } catch (\Throwable $e) {
-            Log::error('[cmspro.knowledge] 保存连接器配置失败', ['error' => $e->getMessage()]);
+            Log::error('[cmspro.knowledge] 保存' . $label . '连接器配置失败', ['error' => $e->getMessage()]);
 
             return $this->fail('保存连接器配置失败：' . $e->getMessage(), 50001);
         }
     }
 
-    public function sync(): JsonResponse
-    {
+    private function syncOf(
+        MarkdownSyncService|ContentSyncService $service,
+        string $label
+    ): JsonResponse {
         if (! $this->adminCan('cmspro.knowledge.settings.manage')) {
             return $this->deny();
         }
 
         try {
-            $result = $this->syncService->runBatch();
+            $result = $service->runBatch();
             $done = ! empty($result['progress']['done']);
             $message = $done
                 ? (string) ($result['connector']['last_sync_message'] ?? '同步完成')
@@ -81,9 +112,23 @@ class ConnectorController
         } catch (\InvalidArgumentException $e) {
             return $this->fail($e->getMessage(), 40901);
         } catch (\Throwable $e) {
-            Log::error('[cmspro.knowledge] 手动同步 Markdown 文档失败', ['error' => $e->getMessage()]);
+            Log::error('[cmspro.knowledge] 手动同步' . $label . '失败', ['error' => $e->getMessage()]);
 
             return $this->fail('同步失败：' . $e->getMessage(), 50001);
         }
+    }
+
+    /**
+     * @return array<int,mixed>
+     */
+    private function normalizeRules(Request $request): array
+    {
+        $rules = $request->input('rules', []);
+        if (is_string($rules)) {
+            $decoded = json_decode($rules, true);
+            $rules = is_array($decoded) ? $decoded : [];
+        }
+
+        return is_array($rules) ? $rules : [];
     }
 }

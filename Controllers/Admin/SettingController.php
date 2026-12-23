@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproKnowledge\Controllers\Admin;
 
 use App\Apps\CmsproKnowledge\Controllers\Admin\Concerns\AdminApi;
+use App\Apps\CmsproKnowledge\Services\ContentSyncService;
 use App\Apps\CmsproKnowledge\Services\MarkdownSyncService;
 use App\Apps\CmsproKnowledge\Services\ModelCatalog;
 use App\Models\ConfigGroup;
@@ -30,7 +31,8 @@ class SettingController
 
     public function __construct(
         private readonly ModelCatalog $catalog,
-        private readonly MarkdownSyncService $connector
+        private readonly MarkdownSyncService $connector,
+        private readonly ContentSyncService $contentConnector
     ) {
     }
 
@@ -41,6 +43,7 @@ class SettingController
         return view('cmspro.knowledge::Admin.settings.index', [
             'groupList' => $this->groupList(),
             'connectorPanel' => $this->connector->panelData(),
+            'contentConnectorPanel' => $this->contentConnector->panelData(),
         ]);
     }
 
@@ -59,6 +62,7 @@ class SettingController
             'configs' => $configs,
             'groupList' => $this->groupList(),
             'connector' => $this->connector->panelData(),
+            'content_connector' => $this->contentConnector->panelData(),
         ]);
     }
 

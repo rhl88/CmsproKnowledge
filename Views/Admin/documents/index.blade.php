@@ -106,7 +106,7 @@
                 @endif
             </div>
             @endif
-            <div class="doc-list-tip"><i class="layui-icon layui-icon-tips"></i> 双击文档行可预览详细信息；Markdown 文档同步的文档为只读，修改请回原文档应用</div>
+            <div class="doc-list-tip"><i class="layui-icon layui-icon-tips"></i> 双击文档行可预览详细信息；同步文档（Markdown文档/站点内容）为只读，修改请回来源应用</div>
             <table id="table" lay-filter="table"></table>
         </div>
     </div>
@@ -438,7 +438,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 var html = '';
                 if (d.read_only) {
                     if (CAN_REINDEX) { html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-permission="cmspro.knowledge.document.reindex" lay-event="reindex">重建索引</button>'; }
-                    html += '<span class="layui-badge layui-bg-gray" title="Markdown 文档同步的文档为只读，请在原文档应用中修改">只读</span>';
+                    html += '<span class="layui-badge layui-bg-gray" title="同步文档为只读，请在来源应用中修改">只读</span>';
                     return html;
                 }
                 if (CAN_REINDEX) { html += '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-permission="cmspro.knowledge.document.reindex" lay-event="reindex">重建索引</button>'; }

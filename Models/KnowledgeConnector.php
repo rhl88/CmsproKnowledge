@@ -29,6 +29,8 @@ class KnowledgeConnector extends BaseModel
 
     public const TYPE_MDDOC = 'mddoc';
 
+    public const TYPE_CONTENT = 'content';
+
     public const STATUS_NEVER = 'never';
 
     public const STATUS_RUNNING = 'running';

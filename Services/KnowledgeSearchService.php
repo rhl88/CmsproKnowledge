@@ -32,7 +32,8 @@ class KnowledgeSearchService
 
     public function __construct(
         private readonly VectorGateway $gateway,
-        private readonly MarkdownSourceAdapter $markdownSource
+        private readonly MarkdownSourceAdapter $markdownSource,
+        private readonly ContentSourceAdapter $contentSource
     ) {
     }
 
@@ -211,7 +212,7 @@ class KnowledgeSearchService
         // 分批加载正文并逐批扫描评分，单篇大文档只在当前批次内占用内存
         foreach (array_chunk($candidateIds, self::KEYWORD_DOC_CHUNK) as $chunkIds) {
             $docs = KnowledgeDocument::whereIn('id', $chunkIds)
-                ->get(['id', 'kb_id', 'title', 'content', 'status', 'source_type', 'file_name']);
+                ->get(['id', 'kb_id', 'title', 'content', 'status', 'source_type', 'file_name', 'document_key']);
 
             foreach ($docs as $doc) {
                 if (! $this->isDocumentSearchable($doc)) {
@@ -362,7 +363,13 @@ class KnowledgeSearchService
             return false;
         }
 
-        if ($doc->isReadOnly() && ! $this->markdownSource->sourceExists((string) $doc->file_name)) {
+        if ((string) $doc->source_type === KnowledgeDocument::SOURCE_MDDOC
+            && ! $this->markdownSource->sourceExists((string) $doc->file_name)) {
+            return false;
+        }
+
+        if ((string) $doc->source_type === KnowledgeDocument::SOURCE_CONTENT
+            && ! $this->contentSource->sourceExistsByDocumentKey((string) $doc->document_key)) {
             return false;
         }
 

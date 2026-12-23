@@ -86,7 +86,10 @@
     <div class="bottom">
         <div class="button-container">
             @if($isReadOnly)
-                <span class="readonly-tip">同步文档为只读，修改请回 Markdown 文档应用</span>
+                @php
+                    $readonlySource = (string) $document->source_type === 'content' ? '内容管理' : 'Markdown 文档应用';
+                @endphp
+                <span class="readonly-tip">同步文档为只读，修改请回 {{ $readonlySource }}</span>
                 <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="closeBtn">关闭</button>
             @else
                 <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="save">保存</button>

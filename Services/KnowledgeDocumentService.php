@@ -34,7 +34,8 @@ class KnowledgeDocumentService
     public function __construct(
         private readonly VectorGateway $gateway,
         private readonly KnowledgeBaseService $baseService,
-        private readonly MarkdownSourceAdapter $markdownSource
+        private readonly MarkdownSourceAdapter $markdownSource,
+        private readonly ContentSourceAdapter $contentSource
     ) {
     }
 
@@ -137,7 +138,8 @@ class KnowledgeDocumentService
         }
 
         if ($doc->isReadOnly()) {
-            throw new \InvalidArgumentException('同步文档为只读，请在 Markdown 文档应用中修改后重新同步');
+            $sourceName = (string) $doc->source_type === KnowledgeDocument::SOURCE_CONTENT ? '内容管理' : 'Markdown 文档应用';
+            throw new \InvalidArgumentException('同步文档为只读，请在' . $sourceName . '中修改后重新同步');
         }
 
         $oldKbId = (int) $doc->kb_id;
@@ -180,20 +182,31 @@ class KnowledgeDocumentService
             throw new \InvalidArgumentException('文档不存在');
         }
 
-        if ($doc->isReadOnly()
-            && $this->markdownSource->installed()
-            && ! $this->markdownSource->exists((string) $doc->file_name)) {
-            $base = KnowledgeBase::find($doc->kb_id);
-            if ($base !== null) {
-                $this->gateway->forgetDocument($base->collection, (string) $doc->document_key, (int) $doc->id);
+        if ($doc->isReadOnly()) {
+            $missingMessage = '';
+            if ((string) $doc->source_type === KnowledgeDocument::SOURCE_MDDOC
+                && $this->markdownSource->installed()
+                && ! $this->markdownSource->exists((string) $doc->file_name)) {
+                $missingMessage = '源文档不存在或已重命名，请检查 Markdown 文档';
+            } elseif ((string) $doc->source_type === KnowledgeDocument::SOURCE_CONTENT
+                && $this->contentSource->installed()
+                && ! $this->contentSource->sourceExistsByDocumentKey((string) $doc->document_key)) {
+                $missingMessage = '源内容不存在、已下线或未发布，请检查内容管理';
             }
-            $doc->status = KnowledgeDocument::STATUS_MISSING;
-            $doc->chunk_count = 0;
-            $doc->error_message = '源文档不存在或已重命名，请检查 Markdown 文档';
-            $doc->save();
-            $this->baseService->refreshCounters((int) $doc->kb_id);
 
-            throw new \InvalidArgumentException('源文档不存在或已重命名，已标记为源缺失');
+            if ($missingMessage !== '') {
+                $base = KnowledgeBase::find($doc->kb_id);
+                if ($base !== null) {
+                    $this->gateway->forgetDocument($base->collection, (string) $doc->document_key, (int) $doc->id);
+                }
+                $doc->status = KnowledgeDocument::STATUS_MISSING;
+                $doc->chunk_count = 0;
+                $doc->error_message = $missingMessage;
+                $doc->save();
+                $this->baseService->refreshCounters((int) $doc->kb_id);
+
+                throw new \InvalidArgumentException($missingMessage . '，已标记为源缺失');
+            }
         }
 
         return $this->indexDocument($doc);
