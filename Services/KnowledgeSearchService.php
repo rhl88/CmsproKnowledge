@@ -27,6 +27,9 @@ class KnowledgeSearchService
     /** 关键词检索最多使用的词项数量 */
     private const KEYWORD_TERM_LIMIT = 16;
 
+    /** 关键词检索每批加载正文的文档数，避免大文档一次性占满内存 */
+    private const KEYWORD_DOC_CHUNK = 5;
+
     public function __construct(
         private readonly VectorGateway $gateway,
         private readonly MarkdownSourceAdapter $markdownSource
@@ -183,7 +186,8 @@ class KnowledgeSearchService
             $kbMap[(int) $base->id] = $base;
         }
 
-        $docs = KnowledgeDocument::whereIn('kb_id', $kbIds)
+        // 先只取候选文档 ID（轻量且数量受限），避免一次把 200 篇大文档正文全部载入内存
+        $candidateIds = KnowledgeDocument::whereIn('kb_id', $kbIds)
             ->where('status', '!=', KnowledgeDocument::STATUS_MISSING)
             ->where(function ($builder) use ($terms) {
                 foreach ($terms as $term) {
@@ -194,63 +198,76 @@ class KnowledgeSearchService
             })
             ->orderByDesc('id')
             ->limit(self::KEYWORD_CANDIDATE_LIMIT)
-            ->get();
+            ->pluck('id')
+            ->all();
+
+        if ($candidateIds === []) {
+            return [];
+        }
 
         $items = [];
         $termCount = count($terms);
 
-        foreach ($docs as $doc) {
-            if (! $this->isDocumentSearchable($doc)) {
-                continue;
-            }
+        // 分批加载正文并逐批扫描评分，单篇大文档只在当前批次内占用内存
+        foreach (array_chunk($candidateIds, self::KEYWORD_DOC_CHUNK) as $chunkIds) {
+            $docs = KnowledgeDocument::whereIn('id', $chunkIds)
+                ->get(['id', 'kb_id', 'title', 'content', 'status', 'source_type', 'file_name']);
 
-            $titleLower = mb_strtolower((string) $doc->title);
-            $contentLower = mb_strtolower((string) $doc->content);
-            $matchedTerms = 0;
-            $weightedHits = 0;
-            $firstTerm = '';
-
-            foreach ($terms as $term) {
-                $titleHits = mb_substr_count($titleLower, $term);
-                $contentHits = mb_substr_count($contentLower, $term);
-                if ($titleHits + $contentHits <= 0) {
+            foreach ($docs as $doc) {
+                if (! $this->isDocumentSearchable($doc)) {
                     continue;
                 }
 
-                $matchedTerms++;
-                $weightedHits += $titleHits * 3 + $contentHits;
-                if ($firstTerm === '') {
-                    $firstTerm = $term;
+                $titleLower = mb_strtolower((string) $doc->title);
+                $contentLower = mb_strtolower((string) $doc->content);
+                $matchedTerms = 0;
+                $weightedHits = 0;
+                $firstTerm = '';
+
+                foreach ($terms as $term) {
+                    $titleHits = mb_substr_count($titleLower, $term);
+                    $contentHits = mb_substr_count($contentLower, $term);
+                    if ($titleHits + $contentHits <= 0) {
+                        continue;
+                    }
+
+                    $matchedTerms++;
+                    $weightedHits += $titleHits * 3 + $contentHits;
+                    if ($firstTerm === '') {
+                        $firstTerm = $term;
+                    }
                 }
+
+                if ($matchedTerms === 0) {
+                    continue;
+                }
+
+                // 命中词项覆盖率 65% + 词频强度 35%，映射到 0~1 之间便于与向量分数统一展示
+                $score = ($matchedTerms / $termCount) * 0.65 + min(1.0, $weightedHits / 8) * 0.35;
+                $score = round(max(0.0, min(1.0, $score)), 4);
+
+                if ($score < $minScore) {
+                    continue;
+                }
+
+                $base = $kbMap[(int) $doc->kb_id];
+
+                $items[] = [
+                    'content' => $this->buildSnippet((string) $doc->content, $firstTerm !== '' ? $firstTerm : $query),
+                    'title' => (string) $doc->title,
+                    'score' => $score,
+                    'kb_id' => (int) $base->id,
+                    'kb_name' => (string) $base->name,
+                    'document_id' => (int) $doc->id,
+                    'biz_type' => VectorGateway::BIZ_DOCUMENT,
+                    'biz_id' => (int) $doc->id,
+                    'metadata' => ['kb_id' => (int) $base->id, 'match_type' => 'keyword'],
+                    'document_status' => (string) $doc->status,
+                    'match_type' => 'keyword',
+                ];
             }
 
-            if ($matchedTerms === 0) {
-                continue;
-            }
-
-            // 命中词项覆盖率 65% + 词频强度 35%，映射到 0~1 之间便于与向量分数统一展示
-            $score = ($matchedTerms / $termCount) * 0.65 + min(1.0, $weightedHits / 8) * 0.35;
-            $score = round(max(0.0, min(1.0, $score)), 4);
-
-            if ($score < $minScore) {
-                continue;
-            }
-
-            $base = $kbMap[(int) $doc->kb_id];
-
-            $items[] = [
-                'content' => $this->buildSnippet((string) $doc->content, $firstTerm !== '' ? $firstTerm : $query),
-                'title' => (string) $doc->title,
-                'score' => $score,
-                'kb_id' => (int) $base->id,
-                'kb_name' => (string) $base->name,
-                'document_id' => (int) $doc->id,
-                'biz_type' => VectorGateway::BIZ_DOCUMENT,
-                'biz_id' => (int) $doc->id,
-                'metadata' => ['kb_id' => (int) $base->id, 'match_type' => 'keyword'],
-                'document_status' => (string) $doc->status,
-                'match_type' => 'keyword',
-            ];
+            unset($docs);
         }
 
         usort($items, static function ($a, $b) {

@@ -284,6 +284,43 @@ class KnowledgeSearchTest extends KnowledgeTestCase
             ->assertJsonPath('data.context', '');
     }
 
+    public function test_关键词检索分批扫描大文档仍能命中后续批次(): void
+    {
+        $this->actingAdmin();
+        $base = $this->createBase();
+        $this->gateway->available = false;
+        $this->gateway->reason = '未配置向量模型';
+
+        // 目标文档最早创建，按 id 倒序候选排序时落在后续批次
+        $target = $this->createDocument($base, [
+            'title' => '目标大文档',
+            'content' => str_repeat('普通内容。', 15000) . '蓝鲸交付流程说明如下。' . str_repeat('补充内容。', 15000),
+            'status' => KnowledgeDocument::STATUS_KEYWORD,
+        ]);
+        for ($i = 0; $i < 6; $i++) {
+            $this->createDocument($base, [
+                'title' => '普通大文档' . $i,
+                'content' => str_repeat('无关说明。', 10000),
+                'status' => KnowledgeDocument::STATUS_KEYWORD,
+            ]);
+        }
+
+        $response = $this->postJson('/api/admin/cmspro/knowledge/search', [
+            'query' => '蓝鲸交付流程',
+            'mode' => 'keyword',
+            'limit' => 5,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.mode', 'keyword')
+            ->assertJsonPath('data.count', 1)
+            ->assertJsonPath('data.items.0.document_id', $target->id)
+            ->assertJsonPath('data.items.0.title', '目标大文档');
+
+        $this->assertStringContainsString('蓝鲸交付流程', (string) $response->json('data.items.0.content'));
+    }
+
     public function test_全局助手函数可被其它应用调用(): void
     {
         $this->actingAdmin();
