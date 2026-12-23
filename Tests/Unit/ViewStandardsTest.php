@@ -128,6 +128,8 @@ class ViewStandardsTest extends TestCase
 
         $docs = $views['documents' . DIRECTORY_SEPARATOR . 'upload.blade.php'];
         $this->assertStringContainsString('upload.render(', $docs, '上传文档页必须使用 layui upload 组件');
+        $this->assertStringContainsString('multiple: true', $docs, '上传文档页必须支持多文件选择');
+        $this->assertStringContainsString('allDone:', $docs, '上传文档页必须处理多文件上传完成回调');
         $this->assertStringNotContainsString('<input type="file"', $docs, '上传文档页禁止直接使用原生文件输入框');
     }
 

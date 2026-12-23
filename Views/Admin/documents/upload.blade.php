@@ -38,11 +38,11 @@
             </div>
         </div>
         <div class="layui-form-item">
-            <label class="layui-form-label">文件<i class="layui-icon layui-icon-tips field-tips" data-tips="支持 {{ implode(' / ', $allowedExtensions) }} 文本格式，单个文件不超过 {{ (int) ($maxFileBytes / 1048576) }}MB；上传后自动提取文本、切片并索引，文档标题取文件名"></i></label>
+            <label class="layui-form-label">文件<i class="layui-icon layui-icon-tips field-tips" data-tips="支持 {{ implode(' / ', $allowedExtensions) }} 文本格式，单个文件不超过 {{ (int) ($maxFileBytes / 1048576) }}MB；支持一次选择多个文件，上传后自动提取文本、切片并索引，文档标题取文件名"></i></label>
             <div class="layui-input-block">
                 <div class="upload-btn-wrap" id="uploadBtnWrap">
                     <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="uploadPick">
-                        <i class="layui-icon layui-icon-upload"></i> 选择文件并上传
+                        <i class="layui-icon layui-icon-upload"></i> 选择文件并上传（可多选）
                     </button>
                 </div>
             </div>
@@ -58,6 +58,9 @@ layui.use(['form', 'layer', 'jquery', 'upload'], function () {
     var CSRF = '{{ csrf_token() }}';
     var EXTS = @json(implode('|', $allowedExtensions));
     var loading = null;
+    var successCount = 0;
+    var failCount = 0;
+    var failMessages = [];
 
     $.ajaxSetup({
         headers: { 'X-CSRF-TOKEN': CSRF },
@@ -102,37 +105,62 @@ layui.use(['form', 'layer', 'jquery', 'upload'], function () {
 
     function initUpload() {
         var kbId = parseInt($('select[name="kb_id"]').val(), 10) || 0;
-        $('#uploadBtnWrap').html('<button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="uploadPick"><i class="layui-icon layui-icon-upload"></i> 选择文件并上传</button>');
+        $('#uploadBtnWrap').html('<button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="uploadPick"><i class="layui-icon layui-icon-upload"></i> 选择文件并上传（可多选）</button>');
 
         upload.render({
             elem: '#uploadPick',
             url: '/api/admin/cmspro/knowledge/documents/upload',
             accept: 'file',
             exts: EXTS,
+            multiple: true,
             size: 5120,
             headers: { 'X-CSRF-TOKEN': CSRF },
             data: { kb_id: kbId },
             choose: function () {
+                successCount = 0;
+                failCount = 0;
+                failMessages = [];
+            },
+            before: function () {
                 if (!kbId) {
                     layer.msg('请先选择知识库', { icon: 0 });
                     return false;
                 }
                 loading = layer.load(2);
+                return true;
             },
             done: function (res) {
-                if (loading !== null) { layer.close(loading); loading = null; }
                 if (res && res.code === 0) {
-                    var ok = res.data && res.data.status === 'ready';
-                    layer.msg(res.message || '上传成功', { icon: ok ? 1 : 0, time: ok ? 1200 : 2500 }, function () {
-                        closeSelf();
-                    });
+                    successCount++;
                 } else {
-                    layer.msg((res && res.message) || '上传失败', { icon: 2, time: 3000 });
+                    failCount++;
+                    failMessages.push((res && res.message) || '上传失败');
                 }
             },
-            error: function (xhr) {
+            allDone: function () {
                 if (loading !== null) { layer.close(loading); loading = null; }
-                apiError(xhr);
+                if (failCount === 0) {
+                    layer.msg('上传成功，共 ' + successCount + ' 个文档', { icon: 1, time: 1200 }, function () {
+                        closeSelf();
+                    });
+                    return;
+                }
+
+                if (successCount > 0 && parent.reloadList) {
+                    parent.reloadList();
+                }
+                var summary = successCount === 0 && failMessages.length
+                    ? failMessages[0]
+                    : '上传完成：成功 ' + successCount + ' 个，失败 ' + failCount + ' 个' + (failMessages.length ? '（' + failMessages[0] + '）' : '');
+                layer.msg(summary, { icon: 2, time: 4000 });
+            },
+            error: function (index, uploadObj, responseText, xhr) {
+                failCount++;
+                var res = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                if (!res && responseText) {
+                    try { res = JSON.parse(responseText); } catch (e) { res = null; }
+                }
+                failMessages.push((res && res.message) || '上传失败');
             }
         });
     }

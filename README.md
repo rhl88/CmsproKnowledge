@@ -1,6 +1,6 @@
 # AI知识库 应用文档
 
-> 应用ID：`cmspro.knowledge` | 文档版本：1.2.4 | 应用版本：1.2.4 | 依赖：PHP ≥ 8.3, CmsPro ≥ 5.0.0（可选：AI基座 `cmspro.aibase`）
+> 应用ID：`cmspro.knowledge` | 文档版本：1.2.5 | 应用版本：1.2.5 | 依赖：PHP ≥ 8.3, CmsPro ≥ 5.0.0（可选：AI基座 `cmspro.aibase`）
 
 - 官方地址：https://www.cmspro.cn/apps/cmspro.knowledge
 - 本应用是 CmsPro v5 通用知识检索底座，基于 CMSPRO 运行，请先安装 [CMSPRO](https://www.cmspro.cn/help/2)
